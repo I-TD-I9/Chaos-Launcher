@@ -195,6 +195,14 @@ public partial class MainWindow : Window
 
     void Account_Click(object sender, RoutedEventArgs e) => MainViewModel.OpenAccount();
 
+    async void Link_Click(object sender, RoutedEventArgs e) => await model.LinkAsync();
+
+    void LinkPage_Click(object sender, RoutedEventArgs e) => model.OpenLinkPage();
+
+    void CancelLink_Click(object sender, RoutedEventArgs e) => model.CancelLink();
+
+    async void Unlink_Click(object sender, RoutedEventArgs e) => await model.UnlinkAsync();
+
     void Project_Click(object sender, RoutedEventArgs e) => MainViewModel.Open(Releases.ProjectPage);
 
     async void UpdateNow_Click(object sender, RoutedEventArgs e) => await model.UpdateNowAsync();

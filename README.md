@@ -46,6 +46,11 @@
   connection the rest comes the next time you play.
 - The launcher asks to update itself when a new version is out. You can also use **Check for
   updates** under **Settings**.
+- When the server offers it, **Link this launcher** under **Account** keeps your decks the same in
+  the game, on the website and on your other PCs. You type its code on Account Settings and confirm
+  with Discord. The launcher syncs when it starts, before **Play** and after the game closes, never
+  while the game runs, and keeps a copy of a character's decks before their first sync. If a deck
+  changed in two places, both are kept, the other one under a name such as `deck1~2`.
 
 <p align="center"><b>See you in Battle City!</b></p>
 

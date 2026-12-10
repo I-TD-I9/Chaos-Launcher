@@ -15,17 +15,26 @@ public static class ClientKey
     // Name used by older launchers.
     const string OldFallback = "Battle City saves";
 
-    public static string? Prepare(string saveFolder, string? gameFolder, string key = Key) =>
-        Prepare(saveFolder, gameFolder, key, AnsiPath.Fits, AnsiPath.ShortName);
+    public static string? Folder(string saveFolder, string? gameFolder) =>
+        Folder(saveFolder, gameFolder, AnsiPath.Fits, AnsiPath.ShortName);
 
-    internal static string? Prepare(string saveFolder, string? gameFolder, string key,
-                                    Func<string, bool> fits, Func<string, string?> shortName)
+    internal static string? Folder(string saveFolder, string? gameFolder, Func<string, bool> fits, Func<string, string?> shortName)
     {
         string? usable = AnsiPath.Folder(saveFolder, fits, shortName);
         if (usable is null && gameFolder is not null
             && Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(gameFolder)) is { Length: > 0 } parent)
             usable = AnsiPath.Folder(FolderMove.Migrate(Path.Combine(parent, OldFallback), Path.Combine(parent, Fallback)),
                                      fits, shortName);
+        return usable;
+    }
+
+    public static string? Prepare(string saveFolder, string? gameFolder, string key = Key) =>
+        Prepare(saveFolder, gameFolder, key, AnsiPath.Fits, AnsiPath.ShortName);
+
+    internal static string? Prepare(string saveFolder, string? gameFolder, string key,
+                                    Func<string, bool> fits, Func<string, string?> shortName)
+    {
+        string? usable = Folder(saveFolder, gameFolder, fits, shortName);
         using var system = Registry.CurrentUser.CreateSubKey(key, writable: true);
         if (usable is null)
             system.DeleteValue("CommonDir", throwOnMissingValue: false);

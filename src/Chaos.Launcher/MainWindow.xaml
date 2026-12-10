@@ -243,6 +243,19 @@
                 </local:Glass.Style>
                 <TextBlock Text="{Binding PlayError}" Style="{StaticResource NoteText}" Foreground="{StaticResource BadBrush}" />
               </local:Glass>
+
+              <local:Glass Margin="0,12,0,0" Padding="16,10">
+                <local:Glass.Style>
+                  <Style TargetType="local:Glass" BasedOn="{StaticResource Panel}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding SyncText}" Value="{x:Null}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </local:Glass.Style>
+                <TextBlock Text="{Binding SyncText}" Style="{StaticResource NoteText}" />
+              </local:Glass>
             </StackPanel>
 
             <!-- Update banner. -->
@@ -279,6 +292,38 @@
                       Width="12" Height="12" Margin="8,0,0,0" />
               </StackPanel>
             </Button>
+
+            <local:Glass Style="{StaticResource Panel}" Margin="0,24,0,0" Padding="16,14,16,14"
+                         Visibility="{Binding ShowDecks, Converter={StaticResource BoolToVisibility}}">
+              <StackPanel>
+                <TextBlock Text="Decks" Style="{StaticResource Heading}" />
+                <TextBlock Text="{Binding DecksText}" Style="{StaticResource SettingNote}" Margin="0,6,0,0" />
+                <TextBlock Text="{Binding LinkCode}" FontFamily="{StaticResource NumberFont}" FontSize="28" Margin="0,12,0,0"
+                           Foreground="{StaticResource TitleBrush}" AutomationProperties.Name="Link code"
+                           Visibility="{Binding Linking, Converter={StaticResource BoolToVisibility}}" />
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                  <Button Style="{StaticResource PrimaryButton}" Content="Link this launcher" Height="36" Padding="18,0"
+                          Click="Link_Click" Visibility="{Binding ShowLinkButton, Converter={StaticResource BoolToVisibility}}" />
+                  <StackPanel Orientation="Horizontal" Visibility="{Binding Linking, Converter={StaticResource BoolToVisibility}}">
+                    <Button Content="Open Account Settings" Height="36" Padding="14,0" Click="LinkPage_Click" />
+                    <Button Content="Cancel" Height="36" Margin="10,0,0,0" Click="CancelLink_Click" />
+                  </StackPanel>
+                  <Button Content="Unlink" Height="36" Padding="14,0" Click="Unlink_Click"
+                          Visibility="{Binding Linked, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+                <TextBlock Text="{Binding LinkNote}" Margin="0,10,0,0">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource SettingNote}">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding LinkNote}" Value="{x:Null}">
+                          <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+              </StackPanel>
+            </local:Glass>
           </StackPanel>
         </TabItem>
 

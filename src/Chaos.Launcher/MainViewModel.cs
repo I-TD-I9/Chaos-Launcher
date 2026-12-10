@@ -7,6 +7,7 @@ using Chaos.Client;
 using Chaos.Display;
 using Chaos.Game;
 using Chaos.Pictures;
+using Chaos.Sync;
 using Chaos.Titles;
 
 namespace Chaos.Launcher;
@@ -35,6 +36,8 @@ public sealed class MainViewModel : ObservableObject
     readonly HttpClient http;
     readonly CardPictures pictures;
     readonly TitleNames titles;
+    readonly LinkFlow link;
+    readonly SyncSchedule decks;
     // UI thread, for the game's exit event.
     readonly SynchronizationContext ui = SynchronizationContext.Current ?? new SynchronizationContext();
 
@@ -47,6 +50,10 @@ public sealed class MainViewModel : ObservableObject
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ChaosLauncher", Releases.Current.ToString()));
         pictures = new CardPictures(http, server.Api);
         titles = new TitleNames(http, server.Api);
+        var sync = new SyncApi(http, server.Api);
+        link = new LinkFlow(sync, LauncherSettings.Folder);
+        decks = new SyncSchedule(new DeckSync(sync, LauncherSettings.Folder));
+        linked = LinkToken.Read(LauncherSettings.Folder) is not null;
     }
 
     public async Task StartAsync()
@@ -55,6 +62,7 @@ public sealed class MainViewModel : ObservableObject
             PlayError = AdminError;
         Game = await Task.Run(() => GameLocator.Find(settings.GameFolder));
         await Task.WhenAll(CheckServerAsync(), OfferUpdateAsync(), FinishUpdateAsync());
+        await SyncAtStartAsync();
     }
 
     GameFolder? game;
@@ -155,6 +163,7 @@ public sealed class MainViewModel : ObservableObject
             return;
         PlayError = null;
         PicturesText = null;
+        SyncText = null;
         Starting = true;
         try
         {
@@ -197,9 +206,10 @@ public sealed class MainViewModel : ObservableObject
 
             string start = await PreparePicturesAsync(current);
 
+            string? saves;
             try
             {
-                ClientKey.Prepare(ClientKey.SaveFolder, current.Path);
+                saves = ClientKey.Prepare(ClientKey.SaveFolder, current.Path);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
@@ -207,14 +217,18 @@ public sealed class MainViewModel : ObservableObject
                 return;
             }
 
+            if (linked)
+                await SyncDecksAsync(() => decks.BeforePlayAsync(saves));
+
             try
             {
                 var process = GameStarter.Start(client, start, resolution, home);
+                decks.GameStarted();
                 Running = true;
-                process.Exited += (_, _) => ui.Post(_ => Running = false, null);
+                process.Exited += (_, _) => ui.Post(_ => GameExited(saves), null);
                 process.EnableRaisingEvents = true;
                 if (process.HasExited)
-                    Running = false;
+                    GameExited(saves);
             }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException)
             {
@@ -225,6 +239,14 @@ public sealed class MainViewModel : ObservableObject
         {
             Starting = false;
         }
+    }
+
+    void GameExited(string? saves)
+    {
+        Running = false;
+        if (!decks.GameRunning)
+            return;
+        _ = SyncDecksAsync(() => decks.AfterExitAsync(saves));
     }
 
     static string Describe(Resolution resolution) =>
@@ -435,7 +457,10 @@ public sealed class MainViewModel : ObservableObject
             var fetched = await fetching;
             bool gate = await probing;
             if (fetched is not null)
+            {
                 Outdated = fetched.TooOld(Releases.Current);
+                SyncOffered = fetched.Sync is not null;
+            }
             ServerState = gate ? ServerState.Online : fetched is not null ? ServerState.Blocked : ServerState.Offline;
         }
         catch (Exception)
@@ -452,6 +477,177 @@ public sealed class MainViewModel : ObservableObject
 
     // Accounts live on the website.
     public static void OpenAccount() => Open(ServerEndpoints.AccountPage);
+
+    bool syncOffered;
+    bool linked;
+    LinkGrant? grant;
+    string? linkNote;
+    string? syncText;
+    CancellationTokenSource? linkCancel;
+
+    public bool SyncOffered
+    {
+        get => syncOffered;
+        private set
+        {
+            if (Set(ref syncOffered, value))
+                Raise(nameof(ShowDecks));
+        }
+    }
+
+    public bool Linked
+    {
+        get => linked;
+        private set
+        {
+            if (Set(ref linked, value))
+                Raise(nameof(ShowDecks), nameof(ShowLinkButton), nameof(DecksText));
+        }
+    }
+
+    public LinkGrant? Grant
+    {
+        get => grant;
+        private set
+        {
+            if (Set(ref grant, value))
+                Raise(nameof(Linking), nameof(LinkCode), nameof(ShowLinkButton), nameof(DecksText));
+        }
+    }
+
+    public bool Linking => grant is not null;
+
+    public string? LinkCode => grant?.UserCode;
+
+    public bool ShowDecks => syncOffered || linked;
+
+    public bool ShowLinkButton => !linked && grant is null;
+
+    public string DecksText =>
+        grant is not null ? "Type this code on Account Settings on the website, then confirm it with Discord. It works for 10 minutes."
+        : linked ? $"Linked as \u201c{SyncRecord.Load(LauncherSettings.Folder).Label ?? "Chaos Launcher"}\u201d. Your decks sync when the launcher starts, before Play and after the game closes."
+        : "Link this launcher to your account to keep your decks the same here, on the website and on your other PCs.";
+
+    public string? LinkNote
+    {
+        get => linkNote;
+        private set => Set(ref linkNote, value);
+    }
+
+    public string? SyncText
+    {
+        get => syncText;
+        private set => Set(ref syncText, value);
+    }
+
+    public async Task LinkAsync()
+    {
+        if (linkCancel is not null)
+            return;
+        using var cancel = new CancellationTokenSource();
+        linkCancel = cancel;
+        LinkNote = null;
+        try
+        {
+            var outcome = await link.RunAsync(started =>
+            {
+                Grant = started;
+                if (started.VerifyUrl is { } page)
+                    Open(page);
+            }, cancel.Token);
+            Grant = null;
+            LinkNote = outcome switch
+            {
+                LinkOutcome.Linked => null,
+                LinkOutcome.Denied => "The link was refused on the website.",
+                LinkOutcome.Expired => "The code ran out. Link again for a new one.",
+                LinkOutcome.TooManyLinks => "Your account has as many launchers linked as it may. Unlink one on Account Settings first.",
+                LinkOutcome.Off => "The server doesn't sync decks just now.",
+                LinkOutcome.Outdated => null,
+                LinkOutcome.Busy => "Too many launchers are linking right now. Try again in a few minutes.",
+                _ => "Couldn't reach the server. Try again later.",
+            };
+            if (outcome == LinkOutcome.Outdated)
+                Outdated = true;
+            if (outcome == LinkOutcome.Linked)
+            {
+                Linked = true;
+                await SyncAtStartAsync();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            LinkNote = $"Couldn't keep the link on this PC. ({e.Message})";
+        }
+        finally
+        {
+            Grant = null;
+            linkCancel = null;
+        }
+    }
+
+    public void CancelLink() => linkCancel?.Cancel();
+
+    public void OpenLinkPage() => Open(grant?.VerifyUrl ?? ServerEndpoints.AccountPage);
+
+    public async Task UnlinkAsync()
+    {
+        if (await link.UnlinkAsync() != SyncFailure.None)
+        {
+            LinkNote = "Couldn't end the link from here. End it on Account Settings.";
+            return;
+        }
+        Linked = false;
+        LinkNote = "This launcher is unlinked. Its decks stay on this PC.";
+    }
+
+    async Task SyncAtStartAsync()
+    {
+        if (!linked)
+            return;
+        string? saves = null;
+        try
+        {
+            saves = await Task.Run(() => ClientKey.Folder(ClientKey.SaveFolder, game?.Path));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+        bool gameRunning = running || await Task.Run(SelfUpdate.IsGameRunning);
+        await SyncDecksAsync(() => decks.AtStartAsync(saves, gameRunning));
+    }
+
+    async Task SyncDecksAsync(Func<Task<SyncReport>> run)
+    {
+        SyncReport report;
+        try
+        {
+            report = await run();
+        }
+        catch (Exception)
+        {
+            report = new SyncReport(SyncOutcome.Unwritable);
+        }
+        if (report.Outcome == SyncOutcome.Ended)
+            Linked = false;
+        if (report.Outcome == SyncOutcome.Outdated)
+            Outdated = true;
+        Raise(nameof(DecksText));
+        SyncText = report.Outcome switch
+        {
+            SyncOutcome.TimedOut => "Your decks didn't finish syncing in time, so the game has the decks on this PC.",
+            SyncOutcome.Unreachable or SyncOutcome.Busy =>
+                "Couldn't sync your decks with the server, so the game has the decks on this PC.",
+            SyncOutcome.RateLimited => "The server asked for fewer deck syncs. The rest syncs later.",
+            SyncOutcome.Ended => "This launcher is no longer linked, so your decks didn't sync. Link it again on the Account tab.",
+            SyncOutcome.NoFolder => "The game has no save folder the launcher can use, so your decks didn't sync.",
+            SyncOutcome.Unwritable => "Some deck files couldn't be read or written, so the game may have older decks.",
+            _ => null,
+        };
+    }
 
     LauncherRelease? update;
     bool outdated;

@@ -35,6 +35,14 @@ public sealed class ClientKeyTests : IDisposable
     }
 
     [Fact]
+    public void FolderLeavesTheRegistryAlone()
+    {
+        Assert.Equal(Saves, ClientKey.Folder(Saves, Game));
+        Assert.True(Directory.Exists(Saves));
+        Assert.Null(Value("CommonDir"));
+    }
+
+    [Fact]
     public void ReleaseMatchesNoEdition()
     {
         ClientKey.Prepare(Saves, Game, key);
