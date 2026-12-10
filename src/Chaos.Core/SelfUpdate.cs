@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -52,11 +53,16 @@ public sealed class SelfUpdate
         this.start = start;
     }
 
-    public static SelfUpdate? Create(HttpClient http) =>
-        Environment.ProcessPath is { } path && IsLauncher(path) ? new SelfUpdate(http, path) : null;
+    static readonly string? Product = typeof(SelfUpdate).Assembly.GetCustomAttribute<AssemblyProductAttribute>()?.Product;
 
-    internal static bool IsLauncher(string path) =>
-        string.Equals(Path.GetFileName(path), Releases.ExeName, StringComparison.OrdinalIgnoreCase);
+    public static SelfUpdate? Create(HttpClient http) =>
+        Environment.ProcessPath is { } path && IsLauncher(path, FileVersionInfo.GetVersionInfo(path).ProductName)
+            ? new SelfUpdate(http, path)
+            : null;
+
+    internal static bool IsLauncher(string path, string? product) =>
+        string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase)
+        && product is not null && product == Product;
 
     public static bool Offers(LauncherRelease? latest, Version current, bool gameRunning) =>
         latest is not null && latest.Version > current && !gameRunning;

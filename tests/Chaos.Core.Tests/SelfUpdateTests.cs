@@ -219,11 +219,15 @@ public sealed class SelfUpdateTests : IDisposable
     }
 
     [Theory]
-    [InlineData(@"C:\Games\Chaos\ChaosLauncher.exe", true)]
-    [InlineData(@"C:\Games\Chaos\chaoslauncher.EXE", true)]
-    [InlineData(@"C:\Program Files\dotnet\dotnet.exe", false)]
-    public void SwapsOnlyOwnExe(string path, bool launcher) =>
-        Assert.Equal(launcher, SelfUpdate.IsLauncher(path));
+    [InlineData(@"C:\Games\Chaos\ChaosLauncher.exe", "Chaos Launcher", true)]
+    [InlineData(@"C:\Games\Chaos\chaoslauncher.EXE", "Chaos Launcher", true)]
+    [InlineData(@"C:\Users\me\Downloads\ChaosLauncher (6).exe", "Chaos Launcher", true)]
+    [InlineData(@"C:\Games\Chaos\Launcher.exe", "Chaos Launcher", true)]
+    [InlineData(@"C:\Program Files\dotnet\dotnet.exe", "Microsoft\u00ae .NET", false)]
+    [InlineData(@"C:\Games\Chaos\ChaosLauncher.dll", "Chaos Launcher", false)]
+    [InlineData(@"C:\Games\Chaos\ChaosLauncher.exe", null, false)]
+    public void SwapsOnlyOwnExe(string path, string? product, bool launcher) =>
+        Assert.Equal(launcher, SelfUpdate.IsLauncher(path, product));
 
     [Fact]
     public async Task RollsBackWhenNewWontStart()
