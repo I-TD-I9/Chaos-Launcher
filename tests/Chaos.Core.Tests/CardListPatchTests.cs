@@ -271,6 +271,7 @@ public class CardListPatchTests
             (original.Offset(ClientPatcher.GatePortVa + 4, 2), 2),
             (original.Offset(ClientPatcher.RegistryRootVa, 5), 5),
             (original.Offset(ClientPatcher.UpdaterCopyVa, 2), 2),
+            (original.Offset(ClientPatcher.GunslingerLookVa, 2), 2),
             (original.Offset(ClientPatcher.RecordlessCheckVa, 6), 6),
             (original.Offset(ClientPatcher.DirectDrawCallVa, 6), 6),
             (original.Offset(ClientPatcher.WrapperStubVa, 27), 27),

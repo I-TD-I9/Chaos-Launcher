@@ -45,6 +45,7 @@ public class ClientPatcherTests
             bool slot = In(i, TestImage.HostOffset, 32);
             bool root = i == TestImage.RegistryOffset + 1;
             bool jump = i == TestImage.UpdaterOffset;
+            bool gunslinger = In(i, TestImage.GunslingerLookOffset, 2);
             bool activation = i == TestImage.ActivationOffset + 2;
             bool call = In(i, TestImage.DirectDrawOffset, 6);
             bool stub = In(i, TestImage.StubOffset, Stub.Length);
@@ -57,7 +58,7 @@ public class ClientPatcherTests
             // Section header and size fields.
             bool header = In(i, TestImage.NextSectionHeader, 40) || In(i, TestImage.PeOffset + 6, 2) ||
                           In(i, optional + 4, 4) || In(i, optional + 56, 4);
-            if (!slot && !root && !jump && !activation && !call && !stub && !size && !lists && !chaos && !cave && !held &&
+            if (!slot && !root && !jump && !gunslinger && !activation && !call && !stub && !size && !lists && !chaos && !cave && !held &&
                 !checksum && !header)
                 Assert.True(retail[i] == patched[i], $"byte 0x{i:x} changed");
         }
@@ -164,6 +165,40 @@ public class ClientPatcherTests
     {
         var image = TestImage.Build();
         image[TestImage.UpdaterOffset] = 0x74;
+        Assert.Throws<PatchException>(() => ClientPatcher.Patch(image, ServerEndpoints.Public));
+    }
+
+    [Fact]
+    public void LimitsGunslingerLookToLobbyRank()
+    {
+        var patched = ClientPatcher.Patch(TestImage.Build(), ServerEndpoints.Public);
+        int at = TestImage.GunslingerLookOffset;
+        Assert.Equal([0xEB, 0x17], patched.AsSpan(at, 2).ToArray());
+        Assert.Equal(TestImage.GameMasterTest[2..], patched.AsSpan(at + 2, 29).ToArray());
+        uint target = TestImage.GunslingerLookVa + 2 + patched[at + 1];
+        Assert.Equal(0x416F3Eu, target);
+        Assert.Equal([0x8B, 0x8E, 0xE4, 0x0F, 0x00, 0x00], patched.AsSpan(at + (int)(target - TestImage.GunslingerLookVa), 6).ToArray());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(14)]
+    [InlineData(30)]
+    public void RejectsOtherGameMasterTest(int at)
+    {
+        var image = TestImage.Build();
+        image[TestImage.GunslingerLookOffset + at] ^= 0x01;
+        Assert.Throws<PatchException>(() => ClientPatcher.Patch(image, ServerEndpoints.Public));
+    }
+
+    [Fact]
+    public void RejectsJumpBeforeOtherCode()
+    {
+        var image = TestImage.Build();
+        image[TestImage.GunslingerLookOffset] = 0xEB;
+        image[TestImage.GunslingerLookOffset + 1] = 0x17;
+        image[TestImage.GunslingerLookOffset + 20] = 0x90;
         Assert.Throws<PatchException>(() => ClientPatcher.Patch(image, ServerEndpoints.Public));
     }
 
@@ -277,7 +312,7 @@ public class ClientPatcherTests
         Assert.Equal(3_313_664, retail.Length);
         Assert.Equal(3_330_048, patched.Length);
         // Changed bytes, with .chaos compared to zeros.
-        Assert.Equal(2365, patched.Where((b, i) => b != (i < retail.Length ? retail[i] : 0)).Count());
+        Assert.Equal(2367, patched.Where((b, i) => b != (i < retail.Length ? retail[i] : 0)).Count());
         Assert.Equal(patched, ClientPatcher.Patch(patched, ServerEndpoints.Public));
     }
 
@@ -288,6 +323,8 @@ public class ClientPatcherTests
         Assert.Equal([0x0F, 0x84, 0x90, 0x00, 0x00, 0x00], retail.Read(ClientPatcher.RecordlessCheckVa, 6).ToArray());
         Assert.Equal([0xFF, 0x15, 0xE0, 0xD3, 0x6E, 0x00], retail.Read(ClientPatcher.DirectDrawCallVa, 6).ToArray());
         Assert.Equal(new byte[Stub.Length], retail.Read(ClientPatcher.WrapperStubVa, Stub.Length).ToArray());
+        Assert.Equal(TestImage.GameMasterTest, retail.Read(ClientPatcher.GunslingerLookVa, 31).ToArray());
+        Assert.Equal(0x16F25, retail.Offset(ClientPatcher.GunslingerLookVa, 31));
         var text = retail.GetSection(".text");
         Assert.Equal((0x1000u, 0x2EB792u, 0x2EC000u), (text.VirtualAddress, text.VirtualSize, text.RawSize));
 
@@ -295,6 +332,7 @@ public class ClientPatcherTests
         Assert.Equal([0x0F, 0x84, 0xA1, 0x00, 0x00, 0x00], patched.Read(ClientPatcher.RecordlessCheckVa, 6).ToArray());
         Assert.Equal([0xE8, 0xC8, 0x1E, 0x21, 0x00, 0x90], patched.Read(ClientPatcher.DirectDrawCallVa, 6).ToArray());
         Assert.Equal(Stub, patched.Read(ClientPatcher.WrapperStubVa, Stub.Length).ToArray());
+        Assert.Equal([0xEB, 0x17, .. TestImage.GameMasterTest[2..]], patched.Read(ClientPatcher.GunslingerLookVa, 31).ToArray());
         Assert.Equal(0x2EC000u, patched.GetSection(".text").VirtualSize);
         Assert.Equal(PeImage.Checksum(patched.Bytes, patched.ChecksumOffset), patched.StoredChecksum);
     }

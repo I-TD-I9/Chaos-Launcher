@@ -7,19 +7,20 @@ static class TestImage
 {
     public const int PeOffset = 0x80;
     public const int UpdaterRaw = 0x400;
-    public const int RegistryRaw = 0x1400;
-    public const int CodeRaw = 0x2400;
-    public const int DataRaw = 0x3400;
-    public const int DirectDrawRaw = 0x4400;
-    public const int ActivationRaw = 0x5400;
-    public const int TextRaw = 0x6400;
-    public const int ListsRaw = 0x7400;
-    public const int LobbyRaw = 0xC400;
-    public const int RegionRaw = 0x23400;
-    public const int LinksRaw = 0x24400;
-    public const int ResourceRaw = 0x2B400;
-    public const int Length = 0x2B800;
+    public const int RegistryRaw = 0x3400;
+    public const int CodeRaw = 0x4400;
+    public const int DataRaw = 0x5400;
+    public const int DirectDrawRaw = 0x6400;
+    public const int ActivationRaw = 0x7400;
+    public const int TextRaw = 0x8400;
+    public const int ListsRaw = 0x9400;
+    public const int LobbyRaw = 0xE400;
+    public const int RegionRaw = 0x25400;
+    public const int LinksRaw = 0x26400;
+    public const int ResourceRaw = 0x2D400;
+    public const int Length = 0x2D800;
     public const uint UpdaterRva = 0x14000;
+    public const int UpdaterSize = 0x3000;
     public const uint RegistryRva = 0xA4000;
     public const uint CodeRva = 0x27A000;
     public const uint DataRva = 0x31E000;
@@ -149,6 +150,14 @@ static class TestImage
     public const uint DirectDrawVa = 0x4DB103;
     public const uint ActivationVa = 0x5E2338;
     public const uint StubVa = 0x6ECFD0;
+    public const uint GunslingerLookVa = 0x416F25;
+
+    public static readonly byte[] GameMasterTest =
+    [
+        0x8B, 0x91, 0x10, 0x05, 0x00, 0x00, 0x85, 0xD2, 0x75, 0x0A,
+        0x8B, 0x91, 0x14, 0x05, 0x00, 0x00, 0x85, 0xD2, 0x74, 0x05,
+        0xB8, 0x01, 0x00, 0x00, 0x00, 0x8B, 0x8E, 0xE4, 0x0F, 0x00, 0x00,
+    ];
 
     public static int UpdaterOffset => UpdaterRaw + (int)(UpdaterVa - 0x400000 - UpdaterRva);
     public static int RegistryOffset => RegistryRaw + (int)(RegistryVa - 0x400000 - RegistryRva);
@@ -156,6 +165,7 @@ static class TestImage
     public static int PortOffset => CodeRaw + (int)(PortVa - 0x400000 - CodeRva);
     public static int DirectDrawOffset => DirectDrawRaw + (int)(DirectDrawVa - 0x400000 - DirectDrawRva);
     public static int ActivationOffset => ActivationRaw + (int)(ActivationVa - 0x400000 - ActivationRva);
+    public static int GunslingerLookOffset => UpdaterRaw + (int)(GunslingerLookVa - 0x400000 - UpdaterRva);
     public static int StubOffset => TextRaw + (int)(StubVa - 0x400000 - TextRva);
     public static int ChecksumOffset => PeOffset + 24 + 64;
     public static int OptionalHeader => PeOffset + 24;
@@ -186,7 +196,7 @@ static class TestImage
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(optional + 56), SizeOfImage);
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(optional + 60), SizeOfHeaders);
         int table = SectionTable;
-        Section(data, table, ".text1", UpdaterRva, 0x1000, UpdaterRaw, 0x1000);
+        Section(data, table, ".text1", UpdaterRva, UpdaterSize, UpdaterRaw, UpdaterSize);
         Section(data, table + 40, ".text2", RegistryRva, 0x1000, RegistryRaw, 0x1000);
         Section(data, table + 80, ".text3", CodeRva, 0x1000, CodeRaw, 0x1000);
         // Bigger in memory than on disk, like the real .data.
@@ -207,6 +217,7 @@ static class TestImage
 
         new byte[] { 0x75, 0x3D }.CopyTo(data, UpdaterOffset);
         new byte[] { 0x68, 0x02, 0x00, 0x00, 0x80 }.CopyTo(data, RegistryOffset);
+        GameMasterTest.CopyTo(data, GunslingerLookOffset);
         Encoding.ASCII.GetBytes(host).CopyTo(data, HostOffset);
         Encoding.ASCII.GetBytes("version error.").CopyTo(data, HostOffset + 0x20);
         new byte[] { 0x66, 0xC7, 0x45, 0x14 }.CopyTo(data, PortOffset);

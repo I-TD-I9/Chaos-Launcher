@@ -40,6 +40,15 @@ public static partial class ClientPatcher
         0x64, 0x64, 0x72, 0x61, 0x77, 0x2E, 0x64, 0x6C, 0x6C, 0x00,
     ];
 
+    internal const uint GunslingerLookVa = 0x416F25;
+    static ReadOnlySpan<byte> TestGameMasterFlags =>
+    [
+        0x8B, 0x91, 0x10, 0x05, 0x00, 0x00, 0x85, 0xD2, 0x75, 0x0A,
+        0x8B, 0x91, 0x14, 0x05, 0x00, 0x00, 0x85, 0xD2, 0x74, 0x05,
+        0xB8, 0x01, 0x00, 0x00, 0x00, 0x8B, 0x8E, 0xE4, 0x0F, 0x00, 0x00,
+    ];
+    static ReadOnlySpan<byte> JumpToLobbyRank => [0xEB, 0x17];
+
     public static byte[] Patch(ReadOnlySpan<byte> client, ServerEndpoints server)
     {
         var image = new PeImage(client.ToArray());
@@ -54,6 +63,7 @@ public static partial class ClientPatcher
         PointWebLinks(image);
         GreyLockedLobbies(image);
         NameOwnTitles(image);
+        LimitGunslingerLook(image);
         // Retail leaves it at zero.
         image.UpdateChecksum();
         return image.Bytes;
@@ -105,6 +115,17 @@ public static partial class ClientPatcher
         if (!instruction.SequenceEqual(JumpIfNoUpdater))
             throw new PatchException($"expected jne 0x4149e7 at 0x{UpdaterCopyVa:x}, found {Convert.ToHexString(instruction)}");
         image.Write(UpdaterCopyVa, JumpPastUpdater);
+    }
+
+    internal static void LimitGunslingerLook(PeImage image)
+    {
+        var code = image.Read(GunslingerLookVa, TestGameMasterFlags.Length);
+        if (code[..JumpToLobbyRank.Length].SequenceEqual(JumpToLobbyRank) &&
+            code[JumpToLobbyRank.Length..].SequenceEqual(TestGameMasterFlags[JumpToLobbyRank.Length..]))
+            return;
+        if (!code.SequenceEqual(TestGameMasterFlags))
+            throw new PatchException($"expected the GAME MASTER test at 0x{GunslingerLookVa:x}, found {Convert.ToHexString(code)}");
+        image.Write(GunslingerLookVa, JumpToLobbyRank);
     }
 
     internal static void AcceptRecordlessActivation(PeImage image)
