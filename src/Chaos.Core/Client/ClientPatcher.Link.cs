@@ -1,0 +1,52 @@
+namespace Chaos.Client;
+
+public static partial class ClientPatcher
+{
+    // The game passes this variable's value on in its first login message.
+    internal const string LinkVariable = "CHAOS_LINK";
+    internal const int LinkTicketMost = 127;
+
+    internal const uint LinkStubVa = 0xB98D80;
+    internal const uint LinkNameVa = 0xB98DBF;
+    internal const uint LinkSiteVa = 0x6776F6;
+
+    // Appends the variable to the first login message, then ends it.
+    internal static ReadOnlySpan<byte> LinkStub =>
+    [
+        0x81, 0xEC, 0x80, 0x00, 0x00, 0x00,
+        0x8B, 0xC4,
+        0x68, 0x80, 0x00, 0x00, 0x00,
+        0x50,
+        0x68, 0xBF, 0x8D, 0xB9, 0x00,
+        0xFF, 0x15, 0xFC, 0xD0, 0x6E, 0x00,
+        0x8D, 0x48, 0xFF,
+        0x83, 0xF9, 0x7F,
+        0x73, 0x13,
+        0x8B, 0xCC,
+        0x50,
+        0x51,
+        0xFF, 0xB4, 0x24, 0x8C, 0x00, 0x00, 0x00,
+        0xE8, 0x4F, 0xC5, 0xA6, 0xFF,
+        0x83, 0xC4, 0x0C,
+        0x81, 0xC4, 0x80, 0x00, 0x00, 0x00,
+        0xE9, 0x01, 0xC3, 0xA6, 0xFF,
+
+        // CHAOS_LINK
+        0x43, 0x48, 0x41, 0x4F, 0x53, 0x5F, 0x4C, 0x49, 0x4E, 0x4B, 0x00,
+    ];
+
+    internal static readonly SitePatch[] LinkSites =
+    [
+        new("login ticket", LinkSiteVa, [0xE8, 0xC5, 0xD9, 0xF8, 0xFF], [0xE8, 0x85, 0x16, 0x52, 0x00]),
+    ];
+
+    // What the game can carry: 1 to 127 plain characters.
+    internal static bool IsLinkTicket(string? ticket) =>
+        ticket is { Length: > 0 and <= LinkTicketMost } && ticket.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-');
+
+    internal static void CarryLinkTicket(PeImage image)
+    {
+        RequireInChaos(image, LinkStubVa, LinkStub, "link routine");
+        PatchSites(image, LinkSites);
+    }
+}

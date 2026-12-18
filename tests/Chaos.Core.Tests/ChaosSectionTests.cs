@@ -49,8 +49,9 @@ public class ChaosSectionTests
             (0xA00, ClientPatcher.OwnTitlesStub.ToArray()),
             (0xC00, ClientPatcher.StarPage.ToArray()),
             (0xC40, ClientPatcher.ClosedPlateStub.ToArray()),
+            (0xD80, ClientPatcher.LinkStub.ToArray()),
         ];
-        Assert.Equal([135, 28, 27, 101, 242, 28, 193], pieces.Select(piece => piece.Bytes.Length));
+        Assert.Equal([135, 28, 27, 101, 242, 28, 193, 74], pieces.Select(piece => piece.Bytes.Length));
         var written = new bool[contents.Length];
         foreach (var (at, bytes) in pieces)
         {

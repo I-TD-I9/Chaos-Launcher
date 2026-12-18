@@ -41,6 +41,7 @@ public static partial class ClientPatcher
         OwnTitlesStub.CopyTo(contents.AsSpan((int)(OwnTitleNameVa - ChaosVa)));
         StarPage.CopyTo(contents.AsSpan((int)(StarPageVa - ChaosVa)));
         ClosedPlateStub.CopyTo(contents.AsSpan((int)(ClosedPlateVa - ChaosVa)));
+        LinkStub.CopyTo(contents.AsSpan((int)(LinkStubVa - ChaosVa)));
         return contents;
     }
 

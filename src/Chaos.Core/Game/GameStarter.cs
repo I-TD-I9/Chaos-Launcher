@@ -28,10 +28,12 @@ public static class GameStarter
         return target;
     }
 
-    public static Process Start(string client, string workingFolder, Resolution resolution, string? home) =>
-        Process.Start(StartInfo(client, workingFolder, resolution, home)) ?? throw new InvalidOperationException("no process was started");
+    public static Process Start(string client, string workingFolder, Resolution resolution, string? home, string? ticket = null) =>
+        Process.Start(StartInfo(client, workingFolder, resolution, home, ticket))
+        ?? throw new InvalidOperationException("no process was started");
 
-    internal static ProcessStartInfo StartInfo(string client, string workingFolder, Resolution resolution, string? home)
+    internal static ProcessStartInfo StartInfo(string client, string workingFolder, Resolution resolution, string? home,
+                                               string? ticket = null)
     {
         bool scaled = !resolution.IsDefault && home is not null;
         var info = new ProcessStartInfo(home is null ? client : Path.Join(home, Path.GetFileName(client)))
@@ -41,6 +43,9 @@ public static class GameStarter
             UseShellExecute = false,
         };
         info.Environment.Remove(CncDdraw.ConfigFileVariable);
+        info.Environment.Remove(ClientPatcher.LinkVariable);
+        if (ClientPatcher.IsLinkTicket(ticket))
+            info.Environment[ClientPatcher.LinkVariable] = ticket;
         if (scaled)
             info.Environment[CncDdraw.ConfigFileVariable] = Path.Join(home, CncDdraw.IniName);
         return info;

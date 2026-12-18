@@ -82,6 +82,61 @@ public class GameStarterTests
         }
     }
 
+    const string Ticket = "1.AbCdEf-gh_ij.0123456789AbCdEf-gh_ij.0123456789AbC";
+
+    [Fact]
+    public void PassesTheTicketInItsVariable()
+    {
+        var info = GameStarter.StartInfo(Client, Working, Resolution.Default, @"C:\Launcher", Ticket);
+        Assert.Equal(Ticket, info.Environment[ClientPatcher.LinkVariable]);
+        Assert.Equal("CHAOS_LINK", ClientPatcher.LinkVariable);
+    }
+
+    [Fact]
+    public void LeavesTheVariableOutWithoutATicket()
+    {
+        Assert.False(GameStarter.StartInfo(Client, Working, Resolution.Default, @"C:\Launcher").Environment
+                                .ContainsKey(ClientPatcher.LinkVariable));
+        Assert.False(GameStarter.StartInfo(Client, Working, Resolution.Default, @"C:\Launcher", null).Environment
+                                .ContainsKey(ClientPatcher.LinkVariable));
+    }
+
+    [Fact]
+    public void RemovesAVariableTheLauncherWasStartedWith()
+    {
+        string? before = Environment.GetEnvironmentVariable(ClientPatcher.LinkVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(ClientPatcher.LinkVariable, "somebody-elses");
+            Assert.False(GameStarter.StartInfo(Client, Working, Resolution.Default, @"C:\Launcher").Environment
+                                    .ContainsKey(ClientPatcher.LinkVariable));
+            Assert.Equal(Ticket, GameStarter.StartInfo(Client, Working, Resolution.Default, @"C:\Launcher", Ticket)
+                                            .Environment[ClientPatcher.LinkVariable]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(ClientPatcher.LinkVariable, before);
+        }
+    }
+
+    [Theory]
+    [InlineData("a ticket")]
+    [InlineData("a\"ticket")]
+    [InlineData("")]
+    [InlineData("a=b")]
+    public void AValueThatDoesNotFitIsNotPassed(string ticket) =>
+        Assert.False(GameStarter.StartInfo(Client, Working, Resolution.Default, @"C:\Launcher", ticket).Environment
+                                .ContainsKey(ClientPatcher.LinkVariable));
+
+    [Fact]
+    public void TheLengthLimitsAreOneAndOneTwentySeven()
+    {
+        Assert.Equal(new string('a', 127), GameStarter.StartInfo(Client, Working, Resolution.Default, @"C:\Launcher", new string('a', 127))
+                                                      .Environment[ClientPatcher.LinkVariable]);
+        Assert.False(GameStarter.StartInfo(Client, Working, Resolution.Default, @"C:\Launcher", new string('a', 128)).Environment
+                                .ContainsKey(ClientPatcher.LinkVariable));
+    }
+
     [Fact]
     public void StartsWindowedWithoutHome()
     {

@@ -64,6 +64,7 @@ public static partial class ClientPatcher
         GreyLockedLobbies(image);
         NameOwnTitles(image);
         LimitGunslingerLook(image);
+        CarryLinkTicket(image);
         // Retail leaves it at zero.
         image.UpdateChecksum();
         return image.Bytes;
