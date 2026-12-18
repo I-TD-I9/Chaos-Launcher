@@ -15,6 +15,7 @@ public sealed partial class DeckSyncTests : IDisposable
     public DeckSyncTests()
     {
         LinkToken.Write(Launcher, FakeSyncServer.Token);
+        new SyncRecord { Names = ["Zero"] }.Save(Launcher);
         zero = server.Add(100123, "Zero", FakeSyncServer.Make("deck1", 40), FakeSyncServer.Make("kaiba", 20, 0x300));
         zero.Active = "deck1";
     }
@@ -95,7 +96,7 @@ public sealed partial class DeckSyncTests : IDisposable
         Assert.Equal("Zero", record.Folder);
         Assert.Equal(zero.Find("deck1")!.Version, record.Decks["deck1"].Version);
         Assert.Equal("deck1", record.BaseActive);
-        Assert.Equal("Den PC", SyncRecord.Load(Launcher).Label);
+        Assert.Equal(["Zero"], SyncRecord.Load(Launcher).Names);
     }
 
     [Fact]
@@ -933,15 +934,15 @@ public sealed partial class DeckSyncTests : IDisposable
     }
 
     [Fact]
-    public async Task AnEndedLinkRecordsWhyAndKeepsTheCharacters()
+    public async Task AnEndedSecretIsForgottenAndTheCharactersKept()
     {
         await RunAsync();
         server.Answer = (HttpStatusCode.Unauthorized, """{"ok": false, "error": "link_ended", "why": "password"}""");
         var report = await RunAsync();
-        Assert.Equal((SyncOutcome.Ended, "password"), (report.Outcome, report.Why));
+        Assert.Equal(SyncOutcome.Ended, report.Outcome);
         var record = SyncRecord.Load(Launcher);
-        Assert.Equal(("password", clock.GetUtcNow()), (record.EndedWhy, record.EndedAt));
-        Assert.Null(record.Label);
+        Assert.Null(record.Names);
+        Assert.Null(record.NotBefore);
         Assert.NotNull(record.Of(100123));
         Assert.Equal(2, record.Of(100123)!.Decks.Count);
         Assert.Null(LinkToken.Read(Launcher));
@@ -951,12 +952,11 @@ public sealed partial class DeckSyncTests : IDisposable
     [InlineData("""{"ok": false, "error": "link_ended", "why": null}""")]
     [InlineData("""{"ok": false, "error": "link_ended", "why": "a reason that is much too long to be one of the server's"}""")]
     [InlineData("""{"ok": false, "error": "link_ended"}""")]
-    public async Task AnEndedLinkWithNoUsableReasonRecordsNone(string body)
+    public async Task AnEndedSecretWithAnyReasonIsTheSame(string body)
     {
         server.Answer = (HttpStatusCode.Unauthorized, body);
-        await RunAsync();
-        var record = SyncRecord.Load(Launcher);
-        Assert.Null(record.EndedWhy);
-        Assert.NotNull(record.EndedAt);
+        Assert.Equal(SyncOutcome.Ended, (await RunAsync()).Outcome);
+        Assert.Null(SyncRecord.Load(Launcher).Names);
+        Assert.Null(LinkToken.Read(Launcher));
     }
 }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Chaos.Client;
 
 namespace Chaos.Sync;
 
@@ -25,26 +26,23 @@ public sealed record SyncReply<T>(T? Value, SyncFailure Failure = SyncFailure.No
     public bool Ok => Failure == SyncFailure.None && Value is not null;
 }
 
-public sealed record LinkGrant(string DeviceCode, string UserCode, int ExpiresIn, int Interval, Uri? VerifyUrl);
-
-public enum PollState
+public enum LoginWord
 {
-    Pending,
-    SlowDown,
+    Waiting,
     Linked,
-    Denied,
-    Expired,
-    TooManyLinks,
+    None,
 }
 
-public sealed record LinkPoll(PollState State, int Interval, string? Token = null, string? Label = null);
+public sealed record LoginAnswer(LoginWord Word);
+
+public sealed record LinkTicket(string Text);
 
 public sealed record SyncDeckVersion(string Name, string Version);
 
 public sealed record SyncCharacter(long Id, string NameHex, bool FolderOk, string? Active, IReadOnlyList<SyncDeckVersion> Decks,
                                    bool Odd = false, string? Name = null, IReadOnlySet<long>? Deleted = null);
 
-public sealed record SyncState(string? Label, IReadOnlyList<SyncCharacter> Characters);
+public sealed record SyncState(IReadOnlyList<SyncCharacter> Characters);
 
 public sealed record PulledDeck(string Name, string Version, byte[]? Ydc, bool Playable);
 
@@ -69,8 +67,6 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
 {
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
 
-    public const int SlowDownStep = 5;
-
     public const int ChangesMost = 80;
 
     public const int BodyMost = 32768;
@@ -80,16 +76,6 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
     public const int DecksMost = 50;
 
     public const int DeletedMost = 2000;
-
-    public const int IntervalLeast = 1;
-
-    public const int IntervalMost = 60;
-
-    public const int ExpiresLeast = 60;
-
-    public const int ExpiresMost = 900;
-
-    public const int CodeMost = 16;
 
     static readonly JsonWriterOptions Writing = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -112,28 +98,11 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
 
     internal static SocketsHttpHandler CreateHandler() => new() { AllowAutoRedirect = false };
 
-    public Task<SyncReply<LinkGrant>> StartAsync(string? label, CancellationToken cancel = default) =>
-        SendAsync("api/launcher/start", null, writer =>
-        {
-            if (label is not null)
-                writer.WriteString("label", label);
-        }, ReadGrant, cancel);
+    public Task<SyncReply<LinkTicket>> TicketAsync(string token, CancellationToken cancel = default) =>
+        SendAsync("api/sync/ticket", token, _ => { }, ReadTicket, cancel);
 
-    public async Task<SyncReply<LinkPoll>> PollAsync(string deviceCode, int interval, CancellationToken cancel = default)
-    {
-        var reply = await SendAsync("api/launcher/poll", null, writer => writer.WriteString("device_code", deviceCode),
-                                    root => ReadPoll(root, interval), cancel);
-        return reply.Failure switch
-        {
-            SyncFailure.RateLimited when reply.Why == "slow_down" =>
-                new SyncReply<LinkPoll>(new LinkPoll(PollState.SlowDown, Math.Min(interval + SlowDownStep, IntervalMost))),
-            SyncFailure.Refused when reply.Why == "link_denied" => new SyncReply<LinkPoll>(new LinkPoll(PollState.Denied, interval)),
-            SyncFailure.Refused when reply.Why == "link_expired" => new SyncReply<LinkPoll>(new LinkPoll(PollState.Expired, interval)),
-            SyncFailure.Refused when reply.Why == "too_many_links" =>
-                new SyncReply<LinkPoll>(new LinkPoll(PollState.TooManyLinks, interval)),
-            _ => reply,
-        };
-    }
+    public Task<SyncReply<LoginAnswer>> LoginAsync(string token, CancellationToken cancel = default) =>
+        SendAsync("api/sync/login", token, _ => { }, ReadLogin, cancel);
 
     public Task<SyncReply<SyncState>> StateAsync(string token, CancellationToken cancel = default) =>
         SendAsync("api/sync/state", token, _ => { }, ReadState, cancel);
@@ -308,21 +277,15 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
         return new SyncReply<T>(null, failure, why, retry);
     }
 
-    static LinkGrant? ReadGrant(JsonElement root) =>
-        Text(root, "device_code") is { } device
-        && Text(root, "user_code") is { Length: > 0 and <= CodeMost } user && user.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
-            ? new LinkGrant(device, user, Math.Clamp(Number(root, "expires_in") ?? 600, ExpiresLeast, ExpiresMost),
-                            Math.Clamp(Number(root, "interval") ?? 5, IntervalLeast, IntervalMost),
-                            Uri.TryCreate(Text(root, "verify_url"), UriKind.Absolute, out var page)
-                            && (page.Scheme == Uri.UriSchemeHttps || page.Scheme == Uri.UriSchemeHttp) ? page : null)
-            : null;
+    // Only a text the game can carry is taken.
+    static LinkTicket? ReadTicket(JsonElement root) =>
+        Text(root, "ticket") is { } ticket && ClientPatcher.IsLinkTicket(ticket) ? new LinkTicket(ticket) : null;
 
-    static LinkPoll? ReadPoll(JsonElement root, int interval) => Text(root, "state") switch
+    static LoginAnswer? ReadLogin(JsonElement root) => Text(root, "login") switch
     {
-        "pending" => new LinkPoll(PollState.Pending, Math.Clamp(Number(root, "interval") ?? interval, IntervalLeast, IntervalMost)),
-        "linked" when Text(root, "token") is { } token =>
-            new LinkPoll(PollState.Linked, interval, token,
-                         root.TryGetProperty("link", out var link) && link.ValueKind == JsonValueKind.Object ? Text(link, "label") : null),
+        "waiting" => new LoginAnswer(LoginWord.Waiting),
+        "linked" => new LoginAnswer(LoginWord.Linked),
+        "none" => new LoginAnswer(LoginWord.None),
         _ => null,
     };
 
@@ -357,8 +320,7 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
             characters.Add(new SyncCharacter(id, hex, Flag(item, "folder_ok"), Text(item, "active"), odd ? [] : decks, odd,
                                             Text(item, "name") is { Length: <= 64 } shown ? shown : null, Born(item, "deleted")));
         }
-        string? label = root.TryGetProperty("link", out var link) && link.ValueKind == JsonValueKind.Object ? Text(link, "label") : null;
-        return new SyncState(label, characters);
+        return new SyncState(characters);
     }
 
     // Absent or unreadable counts as not sent at all.

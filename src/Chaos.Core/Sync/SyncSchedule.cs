@@ -1,6 +1,9 @@
 namespace Chaos.Sync;
 
-public sealed class SyncSchedule(DeckSync sync, TimeProvider? clock = null)
+// What PLAY learned before the game starts. Ticket: null when none was asked for.
+public sealed record PlayStart(SyncReport? Pass, TicketResult? Ticket);
+
+public sealed class SyncSchedule(DeckSync sync, TimeProvider? clock = null, LoginLink? login = null)
 {
     public static readonly TimeSpan PlayLimit = TimeSpan.FromSeconds(10);
 
@@ -13,11 +16,22 @@ public sealed class SyncSchedule(DeckSync sync, TimeProvider? clock = null)
     public Task<SyncReport> AtStartAsync(string? commonDir, bool gameRunning) =>
         gameRunning ? Task.FromResult(new SyncReport(SyncOutcome.Running)) : RunAsync(commonDir, CancellationToken.None, play: false);
 
-    public async Task<SyncReport> BeforePlayAsync(string? commonDir)
+    public async Task<SyncReport> BeforePlayAsync(string? commonDir, CancellationToken closed = default)
     {
         using var budget = new PlayBudget(PlayLimit, clock);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(budget.Token, closed);
         await StopAsync();
-        return await RunAsync(commonDir, budget.Token, play: true);
+        return await RunAsync(commonDir, limit.Token, play: true);
+    }
+
+    // The pass, then the ticket for the game. A closed window stops both.
+    public async Task<PlayStart> BeforeStartAsync(string? commonDir, bool pass, bool ticket, CancellationToken closed = default)
+    {
+        var report = pass ? await BeforePlayAsync(commonDir, closed) : null;
+        closed.ThrowIfCancellationRequested();
+        var asked = ticket && login is not null ? await login.ForPlayAsync(report, closed) : null;
+        closed.ThrowIfCancellationRequested();
+        return new PlayStart(report, asked);
     }
 
     public void GameStarted(string? commonDir = null)

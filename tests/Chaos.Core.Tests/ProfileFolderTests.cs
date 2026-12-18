@@ -141,7 +141,7 @@ public sealed class ProfileFolderTests : IDisposable
     [Fact]
     public void RecordRoundTrips()
     {
-        var record = new SyncRecord { Label = "Den PC" };
+        var record = new SyncRecord { Names = ["Zero", "Kaiba"], Lines = ["One line."] };
         var zero = record.Start(100123, "Zero");
         zero.ActiveSeen = true;
         zero.BaseActive = "deck1";
@@ -151,7 +151,8 @@ public sealed class ProfileFolderTests : IDisposable
         record.Save(root);
 
         var read = SyncRecord.Load(root);
-        Assert.Equal("Den PC", read.Label);
+        Assert.Equal(["Zero", "Kaiba"], read.Names);
+        Assert.Equal(["One line."], read.Lines);
         var back = read.Of(100123)!;
         Assert.Equal("Zero", back.Folder);
         Assert.True(back.ActiveSeen);

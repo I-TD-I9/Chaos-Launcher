@@ -46,11 +46,16 @@
   connection the rest comes the next time you play.
 - The launcher asks to update itself when a new version is out. You can also use **Check for
   updates** under **Settings**.
-- When the server offers it, **Link this launcher** under **Account** keeps your decks the same in
-  the game, on the website and on your other PCs. You type its code on Account Settings and confirm
-  with Discord. The launcher syncs when it starts, before **Play** and after the game closes, never
-  while the game runs, and keeps a copy of a character's decks before their first sync. If a deck
-  changed in two places, both are kept, the other one under a name such as `deck1~2`.
+- When the server offers it, your decks stay the same in the game, on the website and on your other
+  PCs. There is nothing to set up: it starts the next time you log in to the game. The launcher syncs
+  when it starts, before **Play** and after the game closes, never while the game runs, so keep it
+  open while you play. It keeps a copy of a character's decks before their first sync, and of every
+  deck it deletes, in the `DeckBackups` folder next to the launcher's settings. The server keeps a
+  deleted or replaced deck for 30 days, and staff can bring it back. If a deck changed in two places,
+  both are kept, the other one under a name such as `deck1~2`. **Decks** under **Settings** shows where it
+  stands and can turn it off. Turned off, nothing syncs and both sides keep their decks as they are; turned on again, what changed in the
+  meantime syncs as usual, deletes on either side included (a copy is kept), and a deck changed in
+  both places is kept twice.
 
 <p align="center"><b>See you in Battle City!</b></p>
 

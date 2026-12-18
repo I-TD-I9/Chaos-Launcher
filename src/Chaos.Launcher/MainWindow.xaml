@@ -292,38 +292,6 @@
                       Width="12" Height="12" Margin="8,0,0,0" />
               </StackPanel>
             </Button>
-
-            <local:Glass Style="{StaticResource Panel}" Margin="0,24,0,0" Padding="16,14,16,14"
-                         Visibility="{Binding ShowDecks, Converter={StaticResource BoolToVisibility}}">
-              <StackPanel>
-                <TextBlock Text="Decks" Style="{StaticResource Heading}" />
-                <TextBlock Text="{Binding DecksText}" Style="{StaticResource SettingNote}" Margin="0,6,0,0" />
-                <TextBlock Text="{Binding LinkCode}" FontFamily="{StaticResource NumberFont}" FontSize="28" Margin="0,12,0,0"
-                           Foreground="{StaticResource TitleBrush}" AutomationProperties.Name="Link code"
-                           Visibility="{Binding Linking, Converter={StaticResource BoolToVisibility}}" />
-                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                  <Button Style="{StaticResource PrimaryButton}" Content="Link this launcher" Height="36" Padding="18,0"
-                          Click="Link_Click" Visibility="{Binding ShowLinkButton, Converter={StaticResource BoolToVisibility}}" />
-                  <StackPanel Orientation="Horizontal" Visibility="{Binding Linking, Converter={StaticResource BoolToVisibility}}">
-                    <Button Content="Open Account Settings" Height="36" Padding="14,0" Click="LinkPage_Click" />
-                    <Button Content="Cancel" Height="36" Margin="10,0,0,0" Click="CancelLink_Click" />
-                  </StackPanel>
-                  <Button Content="Unlink" Height="36" Padding="14,0" Click="Unlink_Click"
-                          Visibility="{Binding Linked, Converter={StaticResource BoolToVisibility}}" />
-                </StackPanel>
-                <TextBlock Text="{Binding LinkNote}" Margin="0,10,0,0">
-                  <TextBlock.Style>
-                    <Style TargetType="TextBlock" BasedOn="{StaticResource SettingNote}">
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding LinkNote}" Value="{x:Null}">
-                          <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </TextBlock.Style>
-                </TextBlock>
-              </StackPanel>
-            </local:Glass>
           </StackPanel>
         </TabItem>
 
@@ -360,6 +328,19 @@
             <local:Glass Style="{StaticResource Notes}" Margin="0,8,0,0"
                          Visibility="{Binding ShowSharpNote, Converter={StaticResource BoolToVisibility}}">
               <TextBlock Style="{StaticResource SettingNote}">Resolutions with <InlineUIContainer BaselineAlignment="Center"><Image Source="{StaticResource LevelStar}" Width="15" Height="15" Margin="2,0" /></InlineUIContainer> are the most optimal.</TextBlock>
+            </local:Glass>
+
+            <TextBlock Text="Decks" Style="{StaticResource Heading}" Margin="0,16,0,0"
+                       Visibility="{Binding Row.Shown, Converter={StaticResource BoolToVisibility}}" />
+            <local:Glass Style="{StaticResource Card}" Margin="0,7,0,0"
+                         Visibility="{Binding Row.Shown, Converter={StaticResource BoolToVisibility}}">
+              <DockPanel>
+                <TextBlock Text="Sync" Style="{StaticResource SettingName}" />
+                <Button DockPanel.Dock="Right" Content="{Binding Row.Button}" Height="36" FontSize="13"
+                        IsEnabled="{Binding Row.ButtonEnabled}" Click="Sync_Click" />
+                <TextBlock Text="{Binding Row.Value}" ToolTip="{Binding Row.Value}" Foreground="{StaticResource Ink2Brush}" FontSize="14"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+              </DockPanel>
             </local:Glass>
 
             <TextBlock Text="Launcher" Style="{StaticResource Heading}" Margin="0,16,0,0" />

@@ -7,42 +7,16 @@ public static class Messages
 
     public const string NoFolder = "Couldn't find the game's save folder. Decks aren't synced this time.";
 
+    const string TimedOutText = "Syncing took too long, so the game uses the decks on this PC.";
+    const string UnreachableText = "Couldn't sync your decks. Your other PCs and the website get your changes next time.";
+    const string WaitText = "The server asked the launcher to wait. Decks will sync later.";
+    const string OutdatedText = "This launcher is too old to sync decks. Update it.";
+    const string LockedText = "Your decks are being synced by another launcher window right now. They'll sync next time.";
+    const string UnwritableText = "Some deck files couldn't be read or written, so the game may have older decks.";
+
     public const int LinesMost = 3;
 
-    public const string Waiting =
-        "Type this code on Account Settings on the website, then confirm it with Discord. It works for 10 minutes.";
-
-    public const string Syncing = "Syncing decks\u2026";
-
-    public const string NotOffered = "The server doesn't sync decks just now.";
-
-    public const string Unlinked = "This launcher is unlinked. Its decks stay on this PC.";
-
-    public const string UnlinkFailed = "Couldn't end the link from here. End it on Account Settings.";
-
-    public static string Unkept(string reason) => $"Couldn't keep the link on this PC. ({reason})";
-
-    public static string? LinkNote(LinkOutcome outcome) => outcome switch
-    {
-        LinkOutcome.Linked or LinkOutcome.Outdated => null,
-        LinkOutcome.Denied => "The link was refused on the website.",
-        LinkOutcome.Expired => "The code ran out. Link again for a new one.",
-        LinkOutcome.TooManyLinks => "Your account has as many launchers linked as it may. Unlink one on Account Settings first.",
-        LinkOutcome.Off => NotOffered,
-        LinkOutcome.Busy => "Too many launchers are linking right now. Try again in a few minutes.",
-        _ => "Couldn't reach the server. Try again later.",
-    };
-
-    public static string Ended(string? why) => why switch
-    {
-        "unlinked" => "This launcher was unlinked on the website. Its decks stay on this PC.",
-        "password" => "Your game password changed, so the launcher was unlinked. Link it again.",
-        "bar" => "The account is barred, so the launcher was unlinked.",
-        "discord" => "The Discord account was unlinked, so the launcher was unlinked.",
-        "unused" => "The link wasn't used for 90 days and ended. Link again.",
-        "operator" => "Staff ended this link.",
-        _ => "The link ended. Link again.",
-    };
+    public const string Syncing = "Syncing decks…";
 
     public static IReadOnlyList<string> Play(SyncReport report, bool play, bool unwritten, ISet<string> told)
     {
@@ -52,21 +26,21 @@ public static class Messages
             switch (note.Kind)
             {
                 case SyncNoteKind.KeptBoth:
-                    lines.Add((0, $"\u201c{note.Name}\u201d was also changed somewhere else. Yours is saved as \u201c{note.Text}\u201d."));
+                    lines.Add((0, $"“{note.Name}” differed from the one on the server. Both are kept, and yours is “{note.Text}”."));
                     break;
                 case SyncNoteKind.Refused:
-                    lines.Add((1, note.Text is null ? $"The server wouldn't take \u201c{note.Name}\u201d."
-                                                    : $"The server wouldn't take \u201c{note.Name}\u201d: {note.Text}"));
+                    lines.Add((1, note.Text is null ? $"The server wouldn't take “{note.Name}”."
+                                                    : $"The server wouldn't take “{note.Name}”: {note.Text}"));
                     break;
                 case SyncNoteKind.BackupFailed:
-                    lines.Add((2, $"Couldn't back up \u201c{note.Name}\u201d, so it was left as it is."));
+                    lines.Add((2, $"Couldn't keep a copy of “{note.Name}”, so it wasn't removed or replaced."));
                     break;
                 case SyncNoteKind.Damaged:
-                    lines.Add((3, $"\u201c{note.Name}\u201d couldn't be read, so it wasn't synced."));
+                    lines.Add((3, $"“{note.Name}” couldn't be read, so it wasn't synced."));
                     break;
                 case SyncNoteKind.LeftOut:
-                    lines.Add((4, note.Count == 1 ? "1 deck file on this PC was left out of syncing."
-                                                   : $"{note.Count} deck files on this PC were left out of syncing."));
+                    lines.Add((4, note.Count == 1 ? "1 deck on this PC wasn't synced and stays only here."
+                                                   : $"{note.Count} decks on this PC weren't synced and stay only here."));
                     break;
                 case SyncNoteKind.NotUpdated:
                     lines.Add((4, note.Count == 1 ? "1 deck couldn't be updated on this PC."
@@ -76,7 +50,7 @@ public static class Messages
                     lines.Add((6, Removed(note.Count)));
                     break;
                 case SyncNoteKind.Skipped when told.Add("skipped:" + note.Name):
-                    lines.Add((10, $"Skipped \u201c{note.Name}\u201d: its folder name can't be used for syncing."));
+                    lines.Add((10, $"Couldn't sync the decks of “{note.Name}”: its name can't be used for syncing."));
                     break;
             }
         }
@@ -88,16 +62,37 @@ public static class Messages
         return [.. ordered.Take(LinesMost - 1), $"and {ordered.Count - (LinesMost - 1)} more."];
     }
 
+    // Lines not seen yet stay under the new ones.
+    // A pass that finished everything makes the older status lines untrue, so those go.
+    public static IReadOnlyList<string> Merge(IReadOnlyList<string> fresh, IReadOnlyList<string> kept, bool done = false)
+    {
+        if (done)
+            kept = [.. kept.Where(line => !Statuses.Contains(line))];
+        if (fresh.Count == 0)
+            return kept;
+        if (fresh.Any(More))
+            return fresh;
+        var all = fresh.Concat(kept.Where(line => !More(line) && !fresh.Contains(line))).ToList();
+        return all.Count <= LinesMost ? all : [.. all.Take(LinesMost - 1), $"and {all.Count - (LinesMost - 1)} more."];
+    }
+
+    static readonly string[] Statuses =
+    [
+        TimedOutText, UnreachableText, WaitText, OutdatedText, LockedText, NoFolder, UnwritableText,
+    ];
+
+    static bool More(string line) => line.StartsWith("and ") && line.EndsWith(" more.");
+
+    // A pass whose secret was refused says nothing: the next Play makes a new one.
     static string? Outcome(SyncReport report, bool play, bool unwritten) => report.Outcome switch
     {
-        SyncOutcome.TimedOut => "Syncing took too long. The game started with the decks on this PC.",
-        SyncOutcome.Unreachable or SyncOutcome.Busy => "Couldn't sync your decks. They'll sync next time.",
-        SyncOutcome.RateLimited when play => "The server asked the launcher to wait. Decks will sync later.",
-        SyncOutcome.Ended => Ended(report.Why),
-        SyncOutcome.Outdated => "This launcher is too old to sync decks. Update it.",
-        SyncOutcome.Locked => "Another launcher is syncing decks. Yours will sync next time.",
+        SyncOutcome.TimedOut => TimedOutText,
+        SyncOutcome.Unreachable or SyncOutcome.Busy => UnreachableText,
+        SyncOutcome.RateLimited when play => WaitText,
+        SyncOutcome.Outdated => OutdatedText,
+        SyncOutcome.Locked => LockedText,
         SyncOutcome.NoFolder when play && !unwritten => NoFolder,
-        SyncOutcome.Unwritable => "Some deck files couldn't be read or written, so the game may have older decks.",
+        SyncOutcome.Unwritable => UnwritableText,
         _ => null,
     };
 }

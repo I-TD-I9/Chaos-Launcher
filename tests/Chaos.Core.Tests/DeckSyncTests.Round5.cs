@@ -47,6 +47,30 @@ public sealed partial class DeckSyncTests
     }
 
     [Fact]
+    public async Task AGoodExitPassDropsTheStatusLineOfThePlayPass()
+    {
+        await RunAsync();
+        var sync = Sync();
+        var shown = sync.KeepLines(Messages.Play(new SyncReport(SyncOutcome.TimedOut), true, false, new HashSet<string>()));
+        Assert.Single(shown);
+        var exit = sync.KeepLines(Messages.Play(new SyncReport(SyncOutcome.Done), false, false, new HashSet<string>()), true);
+        Assert.Empty(exit);
+        Assert.Empty(Sync().KeptLines());
+    }
+
+    [Fact]
+    public async Task AGoodExitPassKeepsTheNoteLinesOfThePlayPass()
+    {
+        await RunAsync();
+        var sync = Sync();
+        var note = new SyncReport(SyncOutcome.Done) { Notes = [new SyncNote(SyncNoteKind.KeptBoth, "kaiba", Text: "kaiba 2")] };
+        var shown = sync.KeepLines(Messages.Play(note, true, false, new HashSet<string>()), true);
+        Assert.Single(shown);
+        var exit = sync.KeepLines(Messages.Play(new SyncReport(SyncOutcome.Done), false, false, new HashSet<string>()), true);
+        Assert.Equal(shown, exit);
+    }
+
+    [Fact]
     public async Task ALongGoneDeckStaysGoneWhenItsFileCannotBeRead()
     {
         await RunAsync();

@@ -81,6 +81,8 @@ public sealed class DeckSync(SyncApi api, string launcherFolder, TimeProvider? c
             Save(record);
         if (record.NotBefore is { } notBefore && clock.GetUtcNow() < notBefore)
             return new SyncReport(SyncOutcome.RateLimited);
+        if (record.Names is null && await LoginAsync(token, record, cancel) is { } notYet)
+            return notYet;
         var state = await api.StateAsync(token, cancel);
         if (!state.Ok)
         {
@@ -89,16 +91,17 @@ public sealed class DeckSync(SyncApi api, string launcherFolder, TimeProvider? c
             return Failed(record, state.Failure, state.Why);
         }
         record.NotBefore = null;
-        record.Label = state.Value!.Label;
+        var listing = state.Value!;
+        record.Names = NamesOf(listing);
         bool rootChanged = record.Root is { } known && !string.Equals(known, root, StringComparison.OrdinalIgnoreCase);
         record.Root ??= root;
         var tally = new Tally();
         try
         {
-            var listed = state.Value.Characters.Select(character => Key(character.Id)).ToHashSet();
+            var listed = listing.Characters.Select(character => Key(character.Id)).ToHashSet();
             var away = Away(record);
             var now = clock.GetUtcNow();
-            foreach (var character in state.Value.Characters)
+            foreach (var character in listing.Characters)
                 if (record.Of(character.Id) is { } mine)
                 {
                     mine.Synced ??= mine.Seen;
@@ -106,7 +109,7 @@ public sealed class DeckSync(SyncApi api, string launcherFolder, TimeProvider? c
                     mine.Seen = now;
                 }
             record.Passed = now;
-            var plans = Plans(state.Value, profiles, record, root, listed, away, tally);
+            var plans = Plans(listing, profiles, record, root, listed, away, tally);
             foreach (var plan in plans)
                 if (Stop(record, tally, await CharacterAsync(token, plan, record, tally, play, cancel)))
                     break;
@@ -121,6 +124,56 @@ public sealed class DeckSync(SyncApi api, string launcherFolder, TimeProvider? c
             (tally.Outcome, tally.Why) = (SyncOutcome.Unwritable, e.Message);
         }
         return Finish(record, tally, root, rootChanged);
+    }
+
+    // Without a good pass behind it, asks first and goes on only when the server knows this PC.
+    async Task<SyncReport?> LoginAsync(string token, SyncRecord record, CancellationToken cancel)
+    {
+        var login = await api.LoginAsync(token, cancel);
+        if (!login.Ok)
+        {
+            if (Wait(record, login.Failure, login.RetryAfter))
+                Save(record);
+            return Failed(record, login.Failure, login.Why);
+        }
+        if (login.Value!.Word == LoginWord.Linked)
+        {
+            (record.NotBefore, record.PushNotBefore) = (null, null);
+            return null;
+        }
+        return new SyncReport(SyncOutcome.NotLinked);
+    }
+
+    internal static List<string> NamesOf(SyncState state) =>
+        [.. state.Characters.Select(character => SyncApi.Plain(character.Name)).OfType<string>().Take(SyncApi.CharactersMost)];
+
+    // Changes the record alone, between passes.
+    public bool Edit(Action<SyncRecord> change)
+    {
+        if (SyncLock.Take(launcherFolder, api.Files.Lock, launcherFolder, out var taken) != LockState.Taken)
+            return false;
+        using var held = taken;
+        try
+        {
+            var record = SyncRecord.Load(launcherFolder, clock.GetUtcNow(), api.Files.Record);
+            change(record);
+            record.Save(launcherFolder, api.Files.Record);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    public IReadOnlyList<string> KeptLines() => SyncRecord.Load(launcherFolder, api.Files.Record).Lines ?? [];
+
+    // Puts a pass's lines over the ones not seen yet and keeps them until Play is pressed.
+    public IReadOnlyList<string> KeepLines(IReadOnlyList<string> fresh, bool done = false)
+    {
+        var all = Messages.Merge(fresh, KeptLines(), done);
+        Edit(record => record.Lines = all.Count == 0 ? null : [.. all]);
+        return all;
     }
 
     SyncReport Finish(SyncRecord record, Tally tally, string root, bool rootChanged)
@@ -346,11 +399,7 @@ public sealed class DeckSync(SyncApi api, string launcherFolder, TimeProvider? c
         if (failure == SyncFailure.Ended)
         {
             LinkToken.Forget(launcherFolder, api.Files.Link);
-            record.Label = null;
-            record.NotBefore = null;
-            record.PushNotBefore = null;
-            record.EndedWhy = why is { Length: > 0 and <= 32 } && why.All(char.IsAsciiLetter) ? why : null;
-            record.EndedAt = clock.GetUtcNow();
+            (record.Names, record.NotBefore, record.PushNotBefore) = (null, null, null);
             Save(record);
         }
         return new SyncReport(failure switch

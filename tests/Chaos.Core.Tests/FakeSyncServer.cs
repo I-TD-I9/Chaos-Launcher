@@ -50,7 +50,15 @@ sealed class FakeSyncServer : HttpMessageHandler
     public const int DecksMost = 50;
 
     public List<Character> Characters { get; } = [];
+    // Pulls, pushes and states. The routes about the secret are in Asked.
     public List<string> Routes { get; } = [];
+    public List<string> Asked { get; } = [];
+    public string LoginWord { get; set; } = "linked";
+    public string? DeleteRefusal { get; set; }
+    // Any secret is taken, except the ones in Ended.
+    public bool AnySecret { get; set; }
+    public HashSet<string> Ended { get; } = [];
+    public string Ticket { get; set; } = "1." + new string('t', 43);
     public List<JsonObject> Pushes { get; } = [];
     public int ChangesLeft { get; set; } = int.MaxValue;
     public int BodyMost { get; set; } = 32768;
@@ -83,12 +91,13 @@ sealed class FakeSyncServer : HttpMessageHandler
     {
         string path = request.RequestUri!.AbsolutePath;
         lock (Routes)
-            Routes.Add(path);
+            (path is "/api/sync/login" or "/api/sync/ticket" or "/api/sync/unlink" ? Asked : Routes).Add(path);
         if (Wait is { } wait)
             await wait(path, cancel);
         if (Answer is { } answer)
             return Reply(answer.Status, answer.Body);
-        if (request.Headers.Authorization?.ToString() != "Bearer " + Token)
+        string? bearer = request.Headers.Authorization?.ToString();
+        if (bearer != "Bearer " + Token && !(AnySecret && bearer is { } text && text.StartsWith("Bearer ") && !Ended.Contains(text[7..])))
             return Reply(HttpStatusCode.Unauthorized, """{"ok": false, "error": "link_ended", "why": null}""");
         byte[] bytes = await request.Content!.ReadAsByteArrayAsync(cancel);
         if (bytes.Length > BodyMost)
@@ -96,6 +105,9 @@ sealed class FakeSyncServer : HttpMessageHandler
         var body = JsonNode.Parse(bytes)!.AsObject();
         JsonObject reply = path switch
         {
+            "/api/sync/login" => new JsonObject { ["ok"] = true, ["login"] = LoginWord },
+            "/api/sync/ticket" => new JsonObject { ["ok"] = true, ["ticket"] = Ticket },
+            "/api/sync/unlink" => new JsonObject { ["ok"] = true },
             "/api/sync/state" => State(),
             "/api/sync/pull" => Pull(body),
             "/api/sync/push" => Push(body),
@@ -119,10 +131,10 @@ sealed class FakeSyncServer : HttpMessageHandler
     JsonObject State() => new()
     {
         ["ok"] = true,
-        ["link"] = new JsonObject { ["id"] = 12, ["label"] = "Den PC", ["created"] = "2026-12-05T10:00:05Z" },
+        ["link"] = new JsonObject { ["id"] = 12, ["created"] = "2026-12-05T10:00:05Z" },
         ["characters"] = new JsonArray([.. Characters.Select(c => (JsonNode)new JsonObject
         {
-            ["id"] = c.Id, ["slot"] = 0, ["name"] = "x", ["name_hex"] = c.NameHex, ["folder_ok"] = c.FolderOk,
+            ["id"] = c.Id, ["slot"] = 0, ["name"] = Encoding.ASCII.GetString(Convert.FromHexString(c.NameHex)), ["name_hex"] = c.NameHex, ["folder_ok"] = c.FolderOk,
             ["starter_owed"] = false, ["active"] = c.Active,
             ["decks"] = new JsonArray([.. c.Decks.Select(d => (JsonNode)Entry(d))]),
             ["deleted"] = c.SendDeleted ? new JsonArray([.. c.Trash.Select(born => (JsonNode)born)]) : null,
@@ -242,6 +254,8 @@ sealed class FakeSyncServer : HttpMessageHandler
 
     JsonObject Delete(Character character, string name, string @base)
     {
+        if (DeleteRefusal is { } error)
+            return Refused("delete", name, error);
         var stored = character.Find(name);
         if (stored is null)
             return new JsonObject { ["op"] = "delete", ["name"] = name, ["outcome"] = "gone" };

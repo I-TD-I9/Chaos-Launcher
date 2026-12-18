@@ -3,10 +3,8 @@ using System.Text.Json;
 
 namespace Chaos;
 
-public sealed record LauncherSyncInfo(int CodeLength, int LinksMost);
-
 /// <summary>The parts of GET /api/info the launcher uses.</summary>
-public sealed record ServerInfo(Version? OldestLauncher, LauncherSyncInfo? Sync = null)
+public sealed record ServerInfo(Version? OldestLauncher, bool SyncOffered = false)
 {
     public bool TooOld(Version launcher) => OldestLauncher is { } oldest && launcher < oldest;
 
@@ -29,19 +27,12 @@ public sealed record ServerInfo(Version? OldestLauncher, LauncherSyncInfo? Sync 
 
     internal static ServerInfo? Parse(JsonElement root) =>
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True
-            ? new ServerInfo(MinVersion(root), SyncBlock(root))
+            ? new ServerInfo(MinVersion(root), SyncOn(root))
             : null;
 
-    static LauncherSyncInfo? SyncBlock(JsonElement root) =>
+    static bool SyncOn(JsonElement root) =>
         root.TryGetProperty("launcher_sync", out var sync) && sync.ValueKind == JsonValueKind.Object
-        && sync.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.True
-            ? new LauncherSyncInfo(Whole(sync, "code_length") ?? 8, Whole(sync, "links_most") ?? 5)
-            : null;
-
-    static int? Whole(JsonElement item, string name) =>
-        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int n) && n > 0
-            ? n
-            : null;
+        && sync.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.True;
 
     // No valid minimum means any launcher is allowed.
     static Version? MinVersion(JsonElement root)

@@ -44,7 +44,7 @@ public sealed class SyncRecordTests : IDisposable
     [Fact]
     public void NewFieldsRoundTrip()
     {
-        var record = new SyncRecord { Root = "C:\\Saves", EndedWhy = "password", EndedAt = Now };
+        var record = new SyncRecord { Root = "C:\\Saves", Names = ["Zero"], Lines = ["a", "b"] };
         record.Session.Open = true;
         var zero = record.Start(100123, "Zero", "5a65726f");
         zero.Bound = false;
@@ -54,7 +54,9 @@ public sealed class SyncRecordTests : IDisposable
         record.Save(root);
 
         var read = SyncRecord.Load(root);
-        Assert.Equal(("C:\\Saves", "password", Now, true), (read.Root, read.EndedWhy, read.EndedAt, read.Session.Open));
+        Assert.Equal(("C:\\Saves", true), (read.Root, read.Session.Open));
+        Assert.Equal(["Zero"], read.Names);
+        Assert.Equal(["a", "b"], read.Lines);
         var back = read.Of(100123)!;
         Assert.Equal(("Zero", "5a65726f", false, "kaiba"), (back.Folder, back.NameHex, back.Bound, back.ConfigSeen));
         Assert.False(back.IsBound);
@@ -72,11 +74,24 @@ public sealed class SyncRecordTests : IDisposable
     }
 
     [Fact]
-    public void EndedWhySurvivesRestart()
+    public void NamesSurviveARestartAndNoneIsNotKnown()
     {
-        new SyncRecord { EndedWhy = "bar", EndedAt = Now }.Save(root);
-        var read = SyncRecord.Load(root, Now);
-        Assert.Equal(("bar", Now), (read.EndedWhy, read.EndedAt));
+        new SyncRecord { Names = [] }.Save(root);
+        Assert.Empty(SyncRecord.Load(root).Names!);
+        new SyncRecord().Save(root);
+        Assert.Null(SyncRecord.Load(root).Names);
+    }
+
+    [Fact]
+    public void OddNamesAndLinesAreCutDown()
+    {
+        File.WriteAllText(Path.Combine(root, SyncRecord.FileName),
+            """{"names": ["a", null, "b", "c", "d", "e"], "lines": ["1", "2", "3", "4", null]}""");
+        var read = SyncRecord.Load(root);
+        Assert.Equal(SyncApi.CharactersMost, read.Names!.Count);
+        Assert.Equal(Messages.LinesMost, read.Lines!.Count);
+        File.WriteAllText(Path.Combine(root, SyncRecord.FileName), """{"lines": []}""");
+        Assert.Null(SyncRecord.Load(root).Lines);
     }
 
     [Fact]

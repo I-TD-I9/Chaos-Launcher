@@ -61,8 +61,10 @@ public static class Outcomes
                 return new Outcome(FileStep.Create);
             case "refused" when result.Error == "no_character":
                 return new Outcome(Forgotten: true);
+            case "refused" when result.Error == "rate_limited":
+                return new Outcome(Limited: true, RetryAfter: result.RetryAfter);
             case "refused":
-                return new Outcome(Limited: result.Error == "rate_limited", RetryAfter: result.RetryAfter);
+                return new Outcome(Note: new SyncNote(SyncNoteKind.Refused, name, Text: result.Message));
             default:
                 return new Outcome();
         }

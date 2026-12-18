@@ -68,11 +68,14 @@ public partial class MainWindow : Window
     // Cancel the download before closing.
     void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (model.UpdateStep != UpdateStep.Downloading)
+        if (model.UpdateStep == UpdateStep.Downloading)
+        {
+            e.Cancel = true;
+            closeAfterUpdate = true;
+            model.CancelUpdate();
             return;
-        e.Cancel = true;
-        closeAfterUpdate = true;
-        model.CancelUpdate();
+        }
+        model.WindowClosing();
     }
 
     async Task LoadSlabAsync(string? folder)
@@ -195,13 +198,7 @@ public partial class MainWindow : Window
 
     void Account_Click(object sender, RoutedEventArgs e) => MainViewModel.OpenAccount();
 
-    async void Link_Click(object sender, RoutedEventArgs e) => await model.LinkAsync();
-
-    void LinkPage_Click(object sender, RoutedEventArgs e) => model.OpenLinkPage();
-
-    void CancelLink_Click(object sender, RoutedEventArgs e) => model.CancelLink();
-
-    async void Unlink_Click(object sender, RoutedEventArgs e) => await model.UnlinkAsync();
+    async void Sync_Click(object sender, RoutedEventArgs e) => await model.ToggleSyncAsync();
 
     void Project_Click(object sender, RoutedEventArgs e) => MainViewModel.Open(Releases.ProjectPage);
 

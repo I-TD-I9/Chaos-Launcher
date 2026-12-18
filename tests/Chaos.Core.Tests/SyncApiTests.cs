@@ -53,107 +53,10 @@ public sealed class SyncApiTests : IDisposable
     void Serve(HttpStatusCode status, string body) => server.Answer = (_, _) => (status, body);
 
     [Fact]
-    public async Task StartsAGrant()
-    {
-        Serve(HttpStatusCode.OK, """
-            {"ok": true, "device_code": "dev", "user_code": "BCDF-GHJK", "expires_in": 600, "interval": 5,
-             "verify_url": "https://chaos-rebirth.com/account/?next=%2Faccount%2Fsettings%2F"}
-            """);
-        var reply = await Sync().StartAsync("Den PC");
-        Assert.True(reply.Ok);
-        Assert.Equal(new LinkGrant("dev", "BCDF-GHJK", 600, 5, new Uri("https://chaos-rebirth.com/account/?next=%2Faccount%2Fsettings%2F")),
-                     reply.Value);
-        var seen = server.Seen.Single();
-        Assert.Equal("/api/launcher/start", seen.Path);
-        Assert.Equal("""{"label":"Den PC"}""", seen.Body);
-        Assert.Equal("application/json", seen.Type);
-        Assert.Equal("ChaosLauncher/0.9.1", seen.Agent);
-        Assert.Null(seen.Auth);
-    }
-
-    [Fact]
-    public async Task StartWithoutLabelSendsEmptyObject()
-    {
-        Serve(HttpStatusCode.OK, """{"ok": true, "device_code": "dev", "user_code": "BCDF-GHJK"}""");
-        var reply = await Sync().StartAsync(null);
-        Assert.Equal("{}", server.Seen.Single().Body);
-        Assert.Equal(5, reply.Value!.Interval);
-        Assert.Null(reply.Value.VerifyUrl);
-    }
-
-    [Theory]
-    [InlineData(HttpStatusCode.Forbidden, """{"ok": false, "error": "launcher_outdated"}""", SyncFailure.Outdated)]
-    [InlineData(HttpStatusCode.TooManyRequests, """{"ok": false, "error": "rate_limited", "retry_after": 120}""", SyncFailure.RateLimited)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, """{"ok": false, "error": "server_busy"}""", SyncFailure.Busy)]
-    [InlineData(HttpStatusCode.NotFound, """{"ok": false, "error": "not_found"}""", SyncFailure.Off)]
-    [InlineData(HttpStatusCode.BadRequest, """{"ok": false, "error": "bad_request"}""", SyncFailure.Refused)]
-    [InlineData(HttpStatusCode.BadGateway, "<html>", SyncFailure.Unreachable)]
-    [InlineData(HttpStatusCode.OK, """{"ok": true}""", SyncFailure.Refused)]
-    [InlineData(HttpStatusCode.OK, "not json", SyncFailure.Refused)]
-    public async Task StartRefusals(HttpStatusCode status, string body, SyncFailure failure)
-    {
-        Serve(status, body);
-        var reply = await Sync().StartAsync(null);
-        Assert.False(reply.Ok);
-        Assert.Equal(failure, reply.Failure);
-    }
-
-    [Fact]
-    public async Task RateLimitCarriesItsWait()
-    {
-        Serve(HttpStatusCode.TooManyRequests, """{"ok": false, "error": "rate_limited", "retry_after": 120}""");
-        Assert.Equal(120, (await Sync().StartAsync(null)).RetryAfter);
-    }
-
-    [Theory]
-    [InlineData(HttpStatusCode.OK, """{"ok": true, "state": "pending", "interval": 10}""", PollState.Pending, 10)]
-    [InlineData(HttpStatusCode.TooManyRequests, """{"ok": false, "error": "slow_down", "retry_after": 5}""", PollState.SlowDown, 10)]
-    [InlineData(HttpStatusCode.Forbidden, """{"ok": false, "error": "link_denied"}""", PollState.Denied, 5)]
-    [InlineData(HttpStatusCode.Gone, """{"ok": false, "error": "link_expired"}""", PollState.Expired, 5)]
-    [InlineData(HttpStatusCode.Conflict, """{"ok": false, "error": "too_many_links"}""", PollState.TooManyLinks, 5)]
-    public async Task PollStates(HttpStatusCode status, string body, PollState state, int interval)
-    {
-        Serve(status, body);
-        var reply = await Sync().PollAsync("dev", 5);
-        Assert.True(reply.Ok);
-        Assert.Equal(state, reply.Value!.State);
-        Assert.Equal(interval, reply.Value.Interval);
-        Assert.Equal("""{"device_code":"dev"}""", server.Seen.Single().Body);
-    }
-
-    [Fact]
-    public async Task SlowDownKeepsGrowing()
-    {
-        Serve(HttpStatusCode.TooManyRequests, """{"ok": false, "error": "slow_down", "retry_after": 10}""");
-        var api = Sync();
-        int interval = 5;
-        for (int i = 0; i < 3; i++)
-            interval = (await api.PollAsync("dev", interval)).Value!.Interval;
-        Assert.Equal(20, interval);
-    }
-
-    [Fact]
-    public async Task PollHandsTheTokenOver()
-    {
-        Serve(HttpStatusCode.OK, """
-            {"ok": true, "state": "linked", "token": "abc", "link": {"id": 12, "label": "Den PC", "created": "2026-12-05T10:00:05Z"}}
-            """);
-        var reply = await Sync().PollAsync("dev", 5);
-        Assert.Equal(new LinkPoll(PollState.Linked, 5, "abc", "Den PC"), reply.Value);
-    }
-
-    [Fact]
-    public async Task PollOnAServerWithoutSyncIsOff()
-    {
-        var reply = await Sync().PollAsync("dev", 5);
-        Assert.Equal(SyncFailure.Off, reply.Failure);
-    }
-
-    [Fact]
     public async Task ReadsState()
     {
         Serve(HttpStatusCode.OK, """
-            {"ok": true, "link": {"id": 12, "label": "Chaos Launcher", "created": "2026-12-05T10:00:05Z"},
+            {"ok": true, "link": {"id": 12, "created": "2026-12-05T10:00:05Z"},
              "characters": [{"id": 100123, "slot": 0, "name": "Zero", "name_hex": "5a65726f",
                              "folder_ok": true, "starter_owed": false, "active": "deck1",
                              "decks": [{"name": "deck1", "rev": 3, "version": "7.3"}]},
@@ -162,7 +65,6 @@ public sealed class SyncApiTests : IDisposable
             """);
         var reply = await Sync().StateAsync(Token);
         var state = reply.Value!;
-        Assert.Equal("Chaos Launcher", state.Label);
         Assert.Equal(2, state.Characters.Count);
         var zero = state.Characters[0];
         Assert.Equal(100123, zero.Id);
@@ -460,23 +362,109 @@ public sealed class SyncApiTests : IDisposable
         Assert.Null(LinkToken.Read(Path.Combine(root, "missing")));
     }
 
+    static string Ticket => "1." + new string('a', 43);
+
+    [Fact]
+    public async Task AsksForATicketWithTheSecretAlone()
+    {
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "ticket": "{{Ticket}}"}""");
+        var reply = await Sync().TicketAsync(Token);
+        Assert.Equal(Ticket, reply.Value!.Text);
+        var seen = server.Seen.Single();
+        Assert.Equal(("/api/sync/ticket", "Bearer " + Token, "{}", "application/json"), (seen.Path, seen.Auth, seen.Body, seen.Type));
+    }
+
+    [Theory]
+    [InlineData("1.abc def")]
+    [InlineData("1.abc\"def")]
+    [InlineData("")]
+    [InlineData("1.\u00e9")]
+    public async Task ATicketTheGameCannotCarryIsRefused(string ticket)
+    {
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "ticket": "{{ticket}}"}""");
+        Assert.Equal(SyncFailure.Refused, (await Sync().TicketAsync(Token)).Failure);
+    }
+
+    [Fact]
+    public async Task TicketsOfOneAndOf127CharactersPassAndOf128DoNot()
+    {
+        foreach (var (length, ok) in new[] { (1, true), (127, true), (128, false) })
+        {
+            Serve(HttpStatusCode.OK, $$"""{"ok": true, "ticket": "{{new string('a', length)}}"}""");
+            Assert.Equal(ok, (await Sync().TicketAsync(Token)).Ok);
+        }
+    }
+
+    [Fact]
+    public async Task ATicketAnswerWithoutATicketIsRefused()
+    {
+        Serve(HttpStatusCode.OK, """{"ok": true}""");
+        Assert.Equal(SyncFailure.Refused, (await Sync().TicketAsync(Token)).Failure);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, """{"ok": false, "error": "link_ended", "why": null}""", SyncFailure.Ended)]
+    [InlineData(HttpStatusCode.Unauthorized, """{"ok": false, "error": "link_ended", "why": "password"}""", SyncFailure.Ended)]
+    [InlineData(HttpStatusCode.Forbidden, """{"ok": false, "error": "launcher_outdated"}""", SyncFailure.Outdated)]
+    [InlineData(HttpStatusCode.TooManyRequests, """{"ok": false, "error": "rate_limited", "retry_after": 120}""", SyncFailure.RateLimited)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, """{"ok": false, "error": "server_busy"}""", SyncFailure.Busy)]
+    [InlineData(HttpStatusCode.NotFound, """{"ok": false, "error": "not_found"}""", SyncFailure.Off)]
+    [InlineData(HttpStatusCode.UnsupportedMediaType, """{"ok": false, "error": "bad_request"}""", SyncFailure.Refused)]
+    [InlineData(HttpStatusCode.BadGateway, "<html>", SyncFailure.Unreachable)]
+    [InlineData(HttpStatusCode.OK, "not json", SyncFailure.Refused)]
+    public async Task TicketAndLoginRefusals(HttpStatusCode status, string body, SyncFailure failure)
+    {
+        Serve(status, body);
+        Assert.Equal(failure, (await Sync().TicketAsync(Token)).Failure);
+        Assert.Equal(failure, (await Sync().LoginAsync(Token)).Failure);
+    }
+
+    [Fact]
+    public async Task RateLimitCarriesItsWait()
+    {
+        Serve(HttpStatusCode.TooManyRequests, """{"ok": false, "error": "rate_limited", "retry_after": 120}""");
+        Assert.Equal(120, (await Sync().LoginAsync(Token)).RetryAfter);
+    }
+
+    [Theory]
+    [InlineData("waiting", LoginWord.Waiting)]
+    [InlineData("linked", LoginWord.Linked)]
+    [InlineData("none", LoginWord.None)]
+    public async Task ReadsTheWordsOfTheLogin(string word, LoginWord expected)
+    {
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "login": "{{word}}"}""");
+        var reply = await Sync().LoginAsync(Token);
+        Assert.Equal(expected, reply.Value!.Word);
+        var seen = server.Seen.Single();
+        Assert.Equal(("/api/sync/login", "Bearer " + Token, "{}"), (seen.Path, seen.Auth, seen.Body));
+    }
+
+    [Theory]
+    [InlineData("""{"ok": true, "login": "discord"}""")]
+    [InlineData("""{"ok": true, "login": "Linked"}""")]
+    [InlineData("""{"ok": true, "login": 1}""")]
+    [InlineData("""{"ok": true}""")]
+    public async Task AnOtherWordOfTheLoginIsRefused(string body)
+    {
+        Serve(HttpStatusCode.OK, body);
+        Assert.Equal(SyncFailure.Refused, (await Sync().LoginAsync(Token)).Failure);
+    }
+
     [Fact]
     public void ServerInfoReadsLauncherSync()
     {
-        using var json = JsonDocument.Parse("""
-            {"ok": true, "launcher": {"min": "0.9.1"},
-             "launcher_sync": {"enabled": true, "code_length": 8, "link_days_unused": 90, "links_most": 5}}
-            """);
-        Assert.Equal(new LauncherSyncInfo(8, 5), ServerInfo.Parse(json.RootElement)!.Sync);
+        using var json = JsonDocument.Parse("""{"ok": true, "launcher": {"min": "0.9.1"}, "launcher_sync": {"enabled": true}}""");
+        Assert.True(ServerInfo.Parse(json.RootElement)!.SyncOffered);
     }
 
     [Theory]
     [InlineData("""{"ok": true}""")]
     [InlineData("""{"ok": true, "launcher_sync": {"enabled": false}}""")]
+    [InlineData("""{"ok": true, "launcher_sync": {}}""")]
     [InlineData("""{"ok": true, "launcher_sync": true}""")]
     public void ServerInfoWithoutSync(string body)
     {
         using var json = JsonDocument.Parse(body);
-        Assert.Null(ServerInfo.Parse(json.RootElement)!.Sync);
+        Assert.False(ServerInfo.Parse(json.RootElement)!.SyncOffered);
     }
 }

@@ -25,14 +25,14 @@ public sealed class MessagesTests
     public void M20SaysAnotherLauncherIsSyncing()
     {
         foreach (bool play in new[] { true, false })
-            Assert.Equal("Another launcher is syncing decks. Yours will sync next time.", Assert.Single(Play(Report(SyncOutcome.Locked), play)));
+            Assert.Equal("Your decks are being synced by another launcher window right now. They'll sync next time.", Assert.Single(Play(Report(SyncOutcome.Locked), play)));
     }
 
     [Fact]
     public void M6SaysSomewhereElse()
     {
         string line = Assert.Single(Play(Report(SyncOutcome.Done, new SyncNote(SyncNoteKind.KeptBoth, "deck1", Text: "deck1~2"))));
-        Assert.Equal("\u201cdeck1\u201d was also changed somewhere else. Yours is saved as \u201cdeck1~2\u201d.", line);
+        Assert.Equal("\u201cdeck1\u201d differed from the one on the server. Both are kept, and yours is \u201cdeck1~2\u201d.", line);
     }
 
     [Fact]
@@ -55,13 +55,13 @@ public sealed class MessagesTests
     [Fact]
     public void TheOtherDeckMessagesAreTheSpecs()
     {
-        Assert.Equal("Couldn't back up \u201ckaiba\u201d, so it was left as it is.",
+        Assert.Equal("Couldn't keep a copy of \u201ckaiba\u201d, so it wasn't removed or replaced.",
                      Play(Report(SyncOutcome.Done, new SyncNote(SyncNoteKind.BackupFailed, "kaiba")))[0]);
         Assert.Equal("\u201ckaiba\u201d couldn't be read, so it wasn't synced.",
                      Play(Report(SyncOutcome.Done, new SyncNote(SyncNoteKind.Damaged, "kaiba")))[0]);
-        Assert.Equal("1 deck file on this PC was left out of syncing.",
+        Assert.Equal("1 deck on this PC wasn't synced and stays only here.",
                      Play(Report(SyncOutcome.Done, new SyncNote(SyncNoteKind.LeftOut, Count: 1)))[0]);
-        Assert.Equal("4 deck files on this PC were left out of syncing.",
+        Assert.Equal("4 decks on this PC weren't synced and stay only here.",
                      Play(Report(SyncOutcome.Done, new SyncNote(SyncNoteKind.LeftOut, Count: 4)))[0]);
         Assert.Equal("1 deck couldn't be updated on this PC.",
                      Play(Report(SyncOutcome.Done, new SyncNote(SyncNoteKind.NotUpdated, Count: 1)))[0]);
@@ -82,7 +82,7 @@ public sealed class MessagesTests
         };
         var lines = Play(Report(SyncOutcome.Done, notes));
         Assert.Equal(3, lines.Count);
-        Assert.StartsWith("\u201ck\u201d was also changed", lines[0]);
+        Assert.StartsWith("\u201ck\u201d differed from", lines[0]);
         Assert.StartsWith("The server wouldn't take", lines[1]);
         Assert.Equal("and 3 more.", lines[2]);
         Assert.Equal(3, Play(Report(SyncOutcome.Done, notes[..3])).Count);
@@ -107,56 +107,75 @@ public sealed class MessagesTests
     }
 
     [Theory]
-    [InlineData(SyncOutcome.TimedOut, "Syncing took too long. The game started with the decks on this PC.")]
-    [InlineData(SyncOutcome.Unreachable, "Couldn't sync your decks. They'll sync next time.")]
-    [InlineData(SyncOutcome.Busy, "Couldn't sync your decks. They'll sync next time.")]
+    [InlineData(SyncOutcome.TimedOut, "Syncing took too long, so the game uses the decks on this PC.")]
+    [InlineData(SyncOutcome.Unreachable, "Couldn't sync your decks. Your other PCs and the website get your changes next time.")]
+    [InlineData(SyncOutcome.Busy, "Couldn't sync your decks. Your other PCs and the website get your changes next time.")]
     [InlineData(SyncOutcome.Outdated, "This launcher is too old to sync decks. Update it.")]
     public void TheFailuresAreTheSpecs(SyncOutcome outcome, string text) => Assert.Equal(text, Assert.Single(Play(Report(outcome))));
 
     [Fact]
     public void APassThatPlayCancelledSaysNothing() => Assert.Empty(Play(Report(SyncOutcome.Cancelled)));
 
-    [Fact]
-    public void AnEndedLinkIsTheLineForItsReason() =>
-        Assert.Equal("The account is barred, so the launcher was unlinked.",
-                     Assert.Single(Play(new SyncReport(SyncOutcome.Ended, Why: "bar"))));
+    static readonly SyncOutcome[] Outcomes = Enum.GetValues<SyncOutcome>();
 
-    [Fact]
-    public void ThingsToldOncePerRunAreNotToldAgain()
-    {
-        var told = new HashSet<string>();
-        var report = Report(SyncOutcome.Done, new SyncNote(SyncNoteKind.Skipped, "Zero"));
-        var first = Play(report, told: told);
-        Assert.Equal(["Skipped \u201cZero\u201d: its folder name can't be used for syncing."], first);
-        Assert.Empty(Play(report, told: told));
-        Assert.Single(Play(Report(SyncOutcome.Done, new SyncNote(SyncNoteKind.Skipped, "Zed")), told: told));
-    }
-
-    [Fact]
-    public void LinkNotesAreTheLauncherWords()
-    {
-        Assert.Null(Messages.LinkNote(LinkOutcome.Linked));
-        Assert.Null(Messages.LinkNote(LinkOutcome.Outdated));
-        Assert.Equal("The link was refused on the website.", Messages.LinkNote(LinkOutcome.Denied));
-        Assert.Equal("The code ran out. Link again for a new one.", Messages.LinkNote(LinkOutcome.Expired));
-        Assert.Equal("Your account has as many launchers linked as it may. Unlink one on Account Settings first.",
-                     Messages.LinkNote(LinkOutcome.TooManyLinks));
-        Assert.Equal("The server doesn't sync decks just now.", Messages.LinkNote(LinkOutcome.Off));
-        Assert.Equal("Too many launchers are linking right now. Try again in a few minutes.", Messages.LinkNote(LinkOutcome.Busy));
-        Assert.Equal("Couldn't reach the server. Try again later.", Messages.LinkNote(LinkOutcome.Unreachable));
-        Assert.Equal("Couldn't keep the link on this PC. (Disk full)", Messages.Unkept("Disk full"));
-    }
-
-    [Fact]
-    public void NoMessageHasAnExclamationMark()
+    static IEnumerable<string> EveryText()
     {
         var all = new List<string>
         {
-            Messages.NoFolder, Messages.Waiting, Messages.Syncing, Messages.NotOffered, Messages.Unlinked, Messages.UnlinkFailed,
-            Messages.Removed(1), Messages.Removed(2),
+            Messages.NoFolder, Messages.Syncing,Messages.Removed(1), Messages.Removed(2),
+            SyncRow.Off, SyncRow.TurnOn, SyncRow.TurnOff, SyncRow.FailedText, SyncRow.NotYet,
         };
-        foreach (string why in new[] { "unlinked", "password", "bar", "discord", "unused", "operator", "other" })
-            all.Add(Messages.Ended(why));
-        Assert.All(all, text => Assert.DoesNotContain("!", text));
+        var notes = Enum.GetValues<SyncNoteKind>().Select(kind => new SyncNote(kind, "deck1", 2, "text")).ToArray();
+        foreach (var outcome in Outcomes)
+            foreach (bool play in new[] { true, false })
+                all.AddRange(Messages.Play(new SyncReport(outcome) { Notes = notes }, play, unwritten: false, new HashSet<string>()));
+        foreach (var names in new IReadOnlyList<string>?[] { null, [], ["Zero"], ["Zero", "Kaiba"] })
+            foreach (bool failed in new[] { false, true })
+                all.Add(SyncRow.From(new SyncRowState(true, true, false, failed, names, false)).Value);
+        return all;
+    }
+
+    [Fact]
+    public void NoTextHasAnExclamationMarkOrADash()
+    {
+        Assert.All(EveryText(), text =>
+        {
+            Assert.DoesNotContain("!", text);
+            Assert.DoesNotContain("\u2014", text);
+        });
+    }
+
+    [Fact]
+    public void NoTextAPlayerReadsSaysLinkOrDiscord()
+    {
+        Assert.All(EveryText(), text =>
+        {
+            Assert.DoesNotContain("link", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("discord", text, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    [Theory]
+    [InlineData(SyncOutcome.Ended)]
+    [InlineData(SyncOutcome.NotLinked)]
+    [InlineData(SyncOutcome.Done)]
+    [InlineData(SyncOutcome.Off)]
+    [InlineData(SyncOutcome.Cancelled)]
+    [InlineData(SyncOutcome.Running)]
+    public void ASecretThatEndedOrWasNeverMadeSaysNothing(SyncOutcome outcome)
+    {
+        Assert.Empty(Play(Report(outcome)));
+        Assert.Empty(Play(Report(outcome), play: false));
+    }
+
+    [Fact]
+    public void LinesNotSeenStayUnderTheNewOnes()
+    {
+        Assert.Equal(["a", "b"], Messages.Merge([], ["a", "b"]));
+        Assert.Equal(["n", "a", "b"], Messages.Merge(["n"], ["a", "b"]));
+        Assert.Equal(["n", "a"], Messages.Merge(["n"], ["a", "n"]));
+        Assert.Equal(["n", "a", "and 2 more."], Messages.Merge(["n"], ["a", "b", "c"]));
+        Assert.Equal(["n", "a"], Messages.Merge(["n"], ["a", "and 4 more."]));
+        Assert.Equal(["x", "y", "and 3 more."], Messages.Merge(["x", "y", "and 3 more."], ["a"]));
     }
 }

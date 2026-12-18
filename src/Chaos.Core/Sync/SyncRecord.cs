@@ -74,19 +74,19 @@ public sealed class SyncRecord
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public string? Label { get; set; }
-
     public DateTimeOffset? NotBefore { get; set; }
 
     public DateTimeOffset? PushNotBefore { get; set; }
 
     public string? Root { get; set; }
 
-    public string? EndedWhy { get; set; }
-
-    public DateTimeOffset? EndedAt { get; set; }
-
     public DateTimeOffset? Passed { get; set; }
+
+    // The characters' names at the last good pass. Null: not known to be linked.
+    public List<string>? Names { get; set; }
+
+    // The lines of a start or an exit pass that were not seen yet.
+    public List<string>? Lines { get; set; }
 
     public SessionRecord Session { get; set; } = new();
 
@@ -124,6 +124,8 @@ public sealed class SyncRecord
         record ??= new SyncRecord();
         record.Characters ??= [];
         record.Session ??= new SessionRecord();
+        record.Names = record.Names?.OfType<string>().Take(SyncApi.CharactersMost).ToList();
+        record.Lines = record.Lines?.OfType<string>().Take(Messages.LinesMost).ToList() is { Count: > 0 } lines ? lines : null;
         foreach (var (key, character) in record.Characters.ToList())
         {
             if (character is null)
