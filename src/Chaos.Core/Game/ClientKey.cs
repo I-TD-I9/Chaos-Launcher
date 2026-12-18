@@ -2,6 +2,8 @@ using Microsoft.Win32;
 
 namespace Chaos.Game;
 
+public readonly record struct PlayRoot(string? Folder, bool Unwritten);
+
 public static class ClientKey
 {
     public const string Key = @"SOFTWARE\KONAMI\Yu-Gi-Oh! ONLINE\system";
@@ -27,6 +29,18 @@ public static class ClientKey
                                      fits, shortName);
         return usable;
     }
+
+    public static string? ReadCommonDir(string key = Key)
+    {
+        using var system = Registry.CurrentUser.OpenSubKey(key);
+        return system?.GetValue("CommonDir") is string { Length: > 0 } value ? value : null;
+    }
+
+    public static string? Existing(string? commonDir) =>
+        commonDir is { Length: > 0 } && Path.IsPathFullyQualified(commonDir) && Directory.Exists(commonDir) ? commonDir : null;
+
+    public static PlayRoot Root(string? prepared, string? before) =>
+        prepared is not null ? new PlayRoot(prepared, false) : new PlayRoot(Existing(before), before is null);
 
     public static string? Prepare(string saveFolder, string? gameFolder, string key = Key) =>
         Prepare(saveFolder, gameFolder, key, AnsiPath.Fits, AnsiPath.ShortName);

@@ -616,7 +616,7 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
         }
-        bool gameRunning = running || await Task.Run(SelfUpdate.IsGameRunning);
+        bool gameRunning = running || await Task.Run(() => SelfUpdate.IsGameRunning(game?.Path));
         await SyncDecksAsync(() => decks.AtStartAsync(saves, gameRunning));
     }
 
@@ -774,7 +774,7 @@ public sealed class MainViewModel : ObservableObject
     async Task OfferUpdateAsync()
     {
         await CheckForUpdateAsync();
-        if (update is not null && SelfUpdate.Offers(update, Releases.Current, running || await Task.Run(SelfUpdate.IsGameRunning)))
+        if (update is not null && SelfUpdate.Offers(update, Releases.Current, running || await Task.Run(() => SelfUpdate.IsGameRunning(game?.Path))))
             PromptShown = true;
     }
 

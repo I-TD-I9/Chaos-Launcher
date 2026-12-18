@@ -41,7 +41,7 @@ public sealed class SelfUpdate
     string New => ExePath + ".new";
     string Old => ExePath + ".old";
 
-    public SelfUpdate(HttpClient http, string exePath) : this(http, exePath, IsGameRunning, Process.Start)
+    public SelfUpdate(HttpClient http, string exePath) : this(http, exePath, () => IsGameRunning(), Process.Start)
     {
     }
 
@@ -67,13 +67,7 @@ public sealed class SelfUpdate
     public static bool Offers(LauncherRelease? latest, Version current, bool gameRunning) =>
         latest is not null && latest.Version > current && !gameRunning;
 
-    public static bool IsGameRunning()
-    {
-        var found = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Game.GameStarter.ClientName));
-        foreach (var process in found)
-            process.Dispose();
-        return found.Length > 0;
-    }
+    public static bool IsGameRunning(string? gameFolder = null) => Game.GameProcess.IsRunning(gameFolder);
 
     public bool CanWrite() => CanWrite(Path.GetDirectoryName(ExePath)!);
 

@@ -88,6 +88,63 @@ public sealed class ClientKeyTests : IDisposable
         Assert.Equal("koe", Value("Release"));
     }
 
+    void Write(string value)
+    {
+        using var system = Registry.CurrentUser.CreateSubKey(key);
+        system.SetValue("CommonDir", value);
+    }
+
+    [Fact]
+    public void CommonDirReadBeforePrepare()
+    {
+        string made = Path.Combine(folder, "Made by the game");
+        Directory.CreateDirectory(made);
+        Write(made);
+        string? before = ClientKey.ReadCommonDir(key);
+        Assert.Equal(made, before);
+        Assert.Null(ClientKey.Prepare(Saves, Game, key, _ => false, _ => null));
+        Assert.Null(ClientKey.ReadCommonDir(key));
+        var root = ClientKey.Root(null, before);
+        Assert.Equal((made, false), (root.Folder, root.Unwritten));
+    }
+
+    [Fact]
+    public void FirstPlayWithUnsetCommonDirSaysNothing()
+    {
+        Assert.Null(ClientKey.ReadCommonDir(key));
+        Assert.Null(ClientKey.Prepare(Saves, Game, key, _ => false, _ => null));
+        var root = ClientKey.Root(null, ClientKey.ReadCommonDir(key));
+        Assert.Equal((null, true), (root.Folder, root.Unwritten));
+    }
+
+    [Fact]
+    public void ACommonDirThatIsGoneIsNoFolderAndWorthSaying()
+    {
+        Write(Path.Combine(folder, "Gone"));
+        var root = ClientKey.Root(null, ClientKey.ReadCommonDir(key));
+        Assert.Equal((null, false), (root.Folder, root.Unwritten));
+        Write("not a path");
+        Assert.Null(ClientKey.Root(null, ClientKey.ReadCommonDir(key)).Folder);
+    }
+
+    [Fact]
+    public void ExitPassFindsTheFolderTheGameMade()
+    {
+        Assert.Null(ClientKey.Prepare(Saves, Game, key, _ => false, _ => null));
+        Assert.Null(ClientKey.Existing(ClientKey.ReadCommonDir(key)));
+        string made = Path.Combine(folder, "Made by the game");
+        Directory.CreateDirectory(made);
+        Write(made);
+        Assert.Equal(made, ClientKey.Existing(ClientKey.ReadCommonDir(key)));
+    }
+
+    [Fact]
+    public void APreparedFolderIsTheRoot()
+    {
+        var root = ClientKey.Root(Saves, null);
+        Assert.Equal((Saves, false), (root.Folder, root.Unwritten));
+    }
+
     [Fact]
     public void SavesInLauncherFolder() =>
         Assert.Equal(Path.Combine(LauncherSettings.Folder, "Saves"), ClientKey.SaveFolder);
