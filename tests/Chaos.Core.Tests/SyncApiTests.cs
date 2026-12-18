@@ -178,8 +178,119 @@ public sealed class SyncApiTests : IDisposable
         Assert.Equal("{}", seen.Body);
     }
 
+    static string CharacterJson(int id, string extra = "", string decks = "") =>
+        $$"""{"id": {{id}}, "slot": 0, "name": "Zero", "name_hex": "5a65726f", "folder_ok": true, "active": null, "decks": [{{decks}}]{{extra}}}""";
+
+    [Fact]
+    public async Task ReadsWhatWasDeletedOnPurpose()
+    {
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "characters": [{{CharacterJson(1, ", \"deleted\": [101, 205]")}}, {{CharacterJson(2, ", \"deleted\": []")}}]}""");
+        var characters = (await Sync().StateAsync(Token)).Value!.Characters;
+        Assert.Equal([101L, 205L], characters[0].Deleted!.Order());
+        Assert.NotNull(characters[1].Deleted);
+        Assert.Empty(characters[1].Deleted!);
+        Assert.False(characters[0].Odd);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(", \"deleted\": null")]
+    [InlineData(", \"deleted\": \"101\"")]
+    [InlineData(", \"deleted\": [101, \"x\"]")]
+    [InlineData(", \"deleted\": [1.5]")]
+    [InlineData(", \"deleted\": {\"a\": 1}")]
+    public async Task AnAbsentOrOddDeletedListCountsAsNotSent(string extra)
+    {
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "characters": [{{CharacterJson(1, extra)}}]}""");
+        var character = (await Sync().StateAsync(Token)).Value!.Characters[0];
+        Assert.Null(character.Deleted);
+        Assert.False(character.Odd);
+    }
+
+    [Fact]
+    public async Task ATooLongDeletedListCountsAsNotSent()
+    {
+        string many = string.Join(",", Enumerable.Range(1, SyncApi.DeletedMost + 1));
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "characters": [{{CharacterJson(1, ", \"deleted\": [" + many + "]")}}]}""");
+        Assert.Null((await Sync().StateAsync(Token)).Value!.Characters[0].Deleted);
+        string most = string.Join(",", Enumerable.Range(1, SyncApi.DeletedMost));
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "characters": [{{CharacterJson(1, ", \"deleted\": [" + most + "]")}}]}""");
+        Assert.Equal(SyncApi.DeletedMost, (await Sync().StateAsync(Token)).Value!.Characters[0].Deleted!.Count);
+    }
+
+    [Fact]
+    public async Task FiveCharactersRefuseTheReply()
+    {
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "characters": [{{string.Join(",", Enumerable.Range(1, 5).Select(id => CharacterJson(id)))}}]}""");
+        Assert.Equal(SyncFailure.Refused, (await Sync().StateAsync(Token)).Failure);
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "characters": [{{string.Join(",", Enumerable.Range(1, 4).Select(id => CharacterJson(id)))}}]}""");
+        Assert.Equal(4, (await Sync().StateAsync(Token)).Value!.Characters.Count);
+    }
+
+    [Fact]
+    public async Task CharacterWithoutAnIdRefusesTheReply()
+    {
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "characters": [{{CharacterJson(1)}}, {"name_hex": "5a65726f", "folder_ok": true, "active": null, "decks": []}]}""");
+        Assert.Equal(SyncFailure.Refused, (await Sync().StateAsync(Token)).Failure);
+    }
+
+    [Theory]
+    [InlineData("""{"id": 1, "name_hex": "5a65726f", "active": null, "decks": []}""")]
+    [InlineData("""{"id": 1, "name_hex": "5a65726f", "folder_ok": "yes", "active": null, "decks": []}""")]
+    [InlineData("""{"id": 1, "folder_ok": true, "active": null, "decks": []}""")]
+    [InlineData("""{"id": 1, "name_hex": "5a65726f", "folder_ok": true, "decks": []}""")]
+    [InlineData("""{"id": 1, "name_hex": "5a65726f", "folder_ok": true, "active": 3, "decks": []}""")]
+    [InlineData("""{"id": 1, "name_hex": "5a65726f", "folder_ok": true, "active": null}""")]
+    [InlineData("""{"id": 1, "name_hex": "5a65726f", "folder_ok": true, "active": null, "decks": [{"name": "a"}]}""")]
+    [InlineData("""{"id": 1, "name_hex": "5a65726f", "folder_ok": true, "active": null, "decks": [{"name": "..\\x", "version": "1.1"}]}""")]
+    [InlineData("""{"id": 1, "name_hex": "5a65726f", "folder_ok": true, "active": null, "decks": [{"name": "toolongname", "version": "1.1"}]}""")]
+    public async Task OddCharacterEntryIsRefusedForThePass(string character)
+    {
+        string fine = CharacterJson(2, decks: """{"name": "deck1", "version": "1.1"}""");
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "characters": [{{character}}, {{fine}}]}""");
+
+        var characters = (await Sync().StateAsync(Token)).Value!.Characters;
+        Assert.True(characters[0].Odd);
+        Assert.Empty(characters[0].Decks);
+        Assert.False(characters[1].Odd);
+        Assert.Single(characters[1].Decks);
+    }
+
+    [Fact]
+    public async Task MoreThanFiftyDecksRefuseTheCharacter()
+    {
+        string many(int n) => string.Join(",", Enumerable.Range(1, n).Select(i => $$"""{"name": "d{{i}}", "version": "1.1"}"""));
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "characters": [{{CharacterJson(1, decks: many(51))}}, {{CharacterJson(2, decks: many(50))}}]}""");
+        var characters = (await Sync().StateAsync(Token)).Value!.Characters;
+        Assert.True(characters[0].Odd);
+        Assert.False(characters[1].Odd);
+        Assert.Equal(50, characters[1].Decks.Count);
+    }
+
+    [Theory]
+    [InlineData("""{"ok": true, "active": null, "decks": [{"name": "a", "version": "1.1", "ydc": null}, {"name": "b", "ydc": null}]}""")]
+    [InlineData("""{"ok": true, "active": null, "decks": [{"name": "..\\x", "version": "1.1", "ydc": null}]}""")]
+    [InlineData("""{"ok": true, "active": null, "decks": [{"name": "a", "version": "1.1"}]}""")]
+    [InlineData("""{"ok": true, "active": null, "decks": [{"name": "a", "version": "1.1", "ydc": 5}]}""")]
+    public async Task OddPullEntryRefusesThePull(string body)
+    {
+        Serve(HttpStatusCode.OK, body);
+        Assert.Equal(SyncFailure.Refused, (await Sync().PullAsync(Token, 1)).Failure);
+    }
+
+    [Fact]
+    public async Task MoreThanFiftyDecksRefuseThePull()
+    {
+        string many(int n) => string.Join(",", Enumerable.Range(1, n).Select(i => $$"""{"name": "d{{i}}", "version": "1.1", "ydc": null}"""));
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "active": null, "decks": [{{many(51)}}]}""");
+        Assert.Equal(SyncFailure.Refused, (await Sync().PullAsync(Token, 1)).Failure);
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "active": null, "decks": [{{many(50)}}]}""");
+        Assert.Equal(50, (await Sync().PullAsync(Token, 1)).Value!.Decks.Count);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, """{"ok": false, "error": "link_ended", "why": "password"}""", SyncFailure.Ended, "password")]
+
     [InlineData(HttpStatusCode.Unauthorized, """{"ok": false, "error": "link_ended", "why": null}""", SyncFailure.Ended, null)]
     [InlineData(HttpStatusCode.NotFound, """{"ok": false, "error": "not_found"}""", SyncFailure.Off, "not_found")]
     [InlineData(HttpStatusCode.NotFound, """{"ok": false, "error": "no_character"}""", SyncFailure.NoCharacter, "no_character")]

@@ -41,7 +41,8 @@ public sealed record LinkPoll(PollState State, int Interval, string? Token = nul
 
 public sealed record SyncDeckVersion(string Name, string Version);
 
-public sealed record SyncCharacter(long Id, string NameHex, bool FolderOk, string? Active, IReadOnlyList<SyncDeckVersion> Decks);
+public sealed record SyncCharacter(long Id, string NameHex, bool FolderOk, string? Active, IReadOnlyList<SyncDeckVersion> Decks,
+                                   bool Odd = false, string? Name = null, IReadOnlySet<long>? Deleted = null);
 
 public sealed record SyncState(string? Label, IReadOnlyList<SyncCharacter> Characters);
 
@@ -60,7 +61,7 @@ public sealed record PushChange(string Op, string? Name, string? Base = null, by
 
 public sealed record PushResult(string Op, string? Name, string Outcome, SyncDeckVersion? Deck = null,
                                 SyncDeckVersion? Copy = null, string? Active = null, string? Error = null,
-                                int? RetryAfter = null);
+                                int? RetryAfter = null, string? Message = null);
 
 public sealed record SyncPush(string? Active, IReadOnlyList<PushResult> Results);
 
@@ -74,11 +75,42 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
 
     public const int BodyMost = 32768;
 
+    public const int CharactersMost = 4;
+
+    public const int DecksMost = 50;
+
+    public const int DeletedMost = 2000;
+
+    public const int IntervalLeast = 1;
+
+    public const int IntervalMost = 60;
+
+    public const int ExpiresLeast = 60;
+
+    public const int ExpiresMost = 900;
+
+    public const int CodeMost = 16;
+
     static readonly JsonWriterOptions Writing = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     const int MaxReplySize = 1024 * 1024;
 
     readonly TimeProvider clock = clock ?? TimeProvider.System;
+
+    public ServerFiles Files { get; } = ServerFiles.For(api);
+
+    public static HttpClient CreateClient()
+    {
+        var http = new HttpClient(CreateHandler(), disposeHandler: true)
+        {
+            Timeout = TimeSpan.FromSeconds(20),
+            MaxResponseContentBufferSize = MaxReplySize,
+        };
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ChaosLauncher", Releases.Current.ToString()));
+        return http;
+    }
+
+    internal static SocketsHttpHandler CreateHandler() => new() { AllowAutoRedirect = false };
 
     public Task<SyncReply<LinkGrant>> StartAsync(string? label, CancellationToken cancel = default) =>
         SendAsync("api/launcher/start", null, writer =>
@@ -94,7 +126,7 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
         return reply.Failure switch
         {
             SyncFailure.RateLimited when reply.Why == "slow_down" =>
-                new SyncReply<LinkPoll>(new LinkPoll(PollState.SlowDown, interval + SlowDownStep)),
+                new SyncReply<LinkPoll>(new LinkPoll(PollState.SlowDown, Math.Min(interval + SlowDownStep, IntervalMost))),
             SyncFailure.Refused when reply.Why == "link_denied" => new SyncReply<LinkPoll>(new LinkPoll(PollState.Denied, interval)),
             SyncFailure.Refused when reply.Why == "link_expired" => new SyncReply<LinkPoll>(new LinkPoll(PollState.Expired, interval)),
             SyncFailure.Refused when reply.Why == "too_many_links" =>
@@ -208,6 +240,10 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
         {
             return new SyncReply<T>(null, SyncFailure.Unreachable);
         }
+        catch (InvalidOperationException)
+        {
+            return new SyncReply<T>(null, SyncFailure.Refused);
+        }
     }
 
     static byte[] Body(Action<Utf8JsonWriter> body)
@@ -273,15 +309,17 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
     }
 
     static LinkGrant? ReadGrant(JsonElement root) =>
-        Text(root, "device_code") is { } device && Text(root, "user_code") is { } user
-            ? new LinkGrant(device, user, Number(root, "expires_in") ?? 600, Math.Max(1, Number(root, "interval") ?? 5),
+        Text(root, "device_code") is { } device
+        && Text(root, "user_code") is { Length: > 0 and <= CodeMost } user && user.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
+            ? new LinkGrant(device, user, Math.Clamp(Number(root, "expires_in") ?? 600, ExpiresLeast, ExpiresMost),
+                            Math.Clamp(Number(root, "interval") ?? 5, IntervalLeast, IntervalMost),
                             Uri.TryCreate(Text(root, "verify_url"), UriKind.Absolute, out var page)
                             && (page.Scheme == Uri.UriSchemeHttps || page.Scheme == Uri.UriSchemeHttp) ? page : null)
             : null;
 
     static LinkPoll? ReadPoll(JsonElement root, int interval) => Text(root, "state") switch
     {
-        "pending" => new LinkPoll(PollState.Pending, Math.Max(1, Number(root, "interval") ?? interval)),
+        "pending" => new LinkPoll(PollState.Pending, Math.Clamp(Number(root, "interval") ?? interval, IntervalLeast, IntervalMost)),
         "linked" when Text(root, "token") is { } token =>
             new LinkPoll(PollState.Linked, interval, token,
                          root.TryGetProperty("link", out var link) && link.ValueKind == JsonValueKind.Object ? Text(link, "label") : null),
@@ -290,33 +328,64 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
 
     static SyncState? ReadState(JsonElement root)
     {
-        if (!root.TryGetProperty("characters", out var list) || list.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetProperty("characters", out var list) || list.ValueKind != JsonValueKind.Array
+            || list.GetArrayLength() > CharactersMost)
             return null;
         var characters = new List<SyncCharacter>();
         foreach (var item in list.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.Object || Long(item, "id") is not { } id || Text(item, "name_hex") is not { } hex)
-                continue;
+            if (item.ValueKind != JsonValueKind.Object || Long(item, "id") is not { } id)
+                return null;
+            string hex = Text(item, "name_hex") ?? "";
+            bool odd = hex.Length == 0 || !IsFlag(item, "folder_ok") || !IsTextOrNull(item, "active");
             var decks = new List<SyncDeckVersion>();
-            if (item.TryGetProperty("decks", out var kept) && kept.ValueKind == JsonValueKind.Array)
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (item.TryGetProperty("decks", out var kept) && kept.ValueKind == JsonValueKind.Array && kept.GetArrayLength() <= DecksMost)
+            {
                 foreach (var deck in kept.EnumerateArray())
-                    if (Version(deck) is { } version)
+                {
+                    if (Version(deck) is { } version && names.Add(version.Name))
                         decks.Add(version);
-            characters.Add(new SyncCharacter(id, hex, Flag(item, "folder_ok"), Text(item, "active"), decks));
+                    else
+                        odd = true;
+                }
+            }
+            else
+            {
+                odd = true;
+            }
+            characters.Add(new SyncCharacter(id, hex, Flag(item, "folder_ok"), Text(item, "active"), odd ? [] : decks, odd,
+                                            Text(item, "name") is { Length: <= 64 } shown ? shown : null, Born(item, "deleted")));
         }
         string? label = root.TryGetProperty("link", out var link) && link.ValueKind == JsonValueKind.Object ? Text(link, "label") : null;
         return new SyncState(label, characters);
     }
 
+    // Absent or unreadable counts as not sent at all.
+    static HashSet<long>? Born(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > DeletedMost)
+            return null;
+        var born = new HashSet<long>();
+        foreach (var value in list.EnumerateArray())
+        {
+            if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out long number))
+                return null;
+            born.Add(number);
+        }
+        return born;
+    }
+
     static SyncPull? ReadPull(JsonElement root)
     {
-        if (!root.TryGetProperty("decks", out var list) || list.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetProperty("decks", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > DecksMost)
             return null;
         var decks = new List<PulledDeck>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var deck in list.EnumerateArray())
         {
-            if (Version(deck) is not { } version)
-                continue;
+            if (Version(deck) is not { } version || !IsTextOrNull(deck, "ydc") || !names.Add(version.Name))
+                return null;
             byte[]? ydc = null;
             if (Text(deck, "ydc") is { } text)
             {
@@ -345,15 +414,29 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
             results.Add(new PushResult(op, Text(result, "name"), outcome,
                                        result.TryGetProperty("deck", out var deck) ? Version(deck) : null,
                                        result.TryGetProperty("copy", out var copy) ? Version(copy) : null,
-                                       Text(result, "active"), Text(result, "error"), Number(result, "retry_after")));
+                                       Text(result, "active"), Text(result, "error"), Number(result, "retry_after"),
+                                       Plain(Text(result, "message"))));
         }
         return new SyncPush(Text(root, "active"), results);
     }
 
     static SyncDeckVersion? Version(JsonElement deck) =>
-        deck.ValueKind == JsonValueKind.Object && Text(deck, "name") is { } name && Text(deck, "version") is { } version
+        deck.ValueKind == JsonValueKind.Object && Text(deck, "name") is { } name && ProfileFolder.Syncs(name)
+        && Text(deck, "version") is { } version
             ? new SyncDeckVersion(name, version)
             : null;
+
+    public const int MessageMost = 200;
+
+    internal static string? Plain(string? text)
+    {
+        if (text is null)
+            return null;
+        string clean = string.Concat(text.Where(c => !char.IsControl(c))).Trim();
+        if (clean.Length > MessageMost)
+            clean = clean[..MessageMost];
+        return clean.Length == 0 ? null : clean;
+    }
 
     static string? Text(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
@@ -363,6 +446,12 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
 
     static long? Long(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long n) ? n : null;
+
+    static bool IsFlag(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False;
+
+    static bool IsTextOrNull(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String or JsonValueKind.Null;
 
     static bool Flag(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;

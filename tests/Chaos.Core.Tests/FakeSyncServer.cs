@@ -33,7 +33,17 @@ sealed class FakeSyncServer : HttpMessageHandler
         public bool FolderOk = true;
         public string? Active;
         public List<Deck> Decks = [];
+        public List<int> Trash = [];
+        public bool SendDeleted = true;
         public Deck? Find(string name) => Decks.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        // A deck deleted on purpose: gone, and its number is in the list of deletes.
+        public void Erase(string name)
+        {
+            var deck = Find(name)!;
+            Decks.Remove(deck);
+            Trash.Add(deck.Born);
+        }
     }
 
     public const string Token = "linktoken_abcdefghijklmnopqrstuvwxyz012345";
@@ -46,6 +56,8 @@ sealed class FakeSyncServer : HttpMessageHandler
     public int BodyMost { get; set; } = 32768;
     public (HttpStatusCode Status, string Body)? Answer { get; set; }
     public Func<string, CancellationToken, Task>? Wait { get; set; }
+    public Action<string, JsonObject>? Tamper { get; set; }
+    public bool LoseReply { get; set; }
     int born = 100;
 
     public Character Add(long id, string name, params Deck[] decks)
@@ -89,7 +101,14 @@ sealed class FakeSyncServer : HttpMessageHandler
             "/api/sync/push" => Push(body),
             _ => throw new InvalidOperationException(path),
         };
+        Tamper?.Invoke(path, reply);
+        if (LoseReply && path == "/api/sync/push")
+        {
+            LoseReply = false;
+            throw new HttpRequestException();
+        }
         return Reply(HttpStatusCode.OK, reply.ToJsonString());
+
     }
 
     static HttpResponseMessage Reply(HttpStatusCode status, string body) =>
@@ -106,6 +125,7 @@ sealed class FakeSyncServer : HttpMessageHandler
             ["id"] = c.Id, ["slot"] = 0, ["name"] = "x", ["name_hex"] = c.NameHex, ["folder_ok"] = c.FolderOk,
             ["starter_owed"] = false, ["active"] = c.Active,
             ["decks"] = new JsonArray([.. c.Decks.Select(d => (JsonNode)Entry(d))]),
+            ["deleted"] = c.SendDeleted ? new JsonArray([.. c.Trash.Select(born => (JsonNode)born)]) : null,
         })]),
     };
 
@@ -228,6 +248,7 @@ sealed class FakeSyncServer : HttpMessageHandler
         if (stored.Version != @base)
             return new JsonObject { ["op"] = "delete", ["name"] = name, ["outcome"] = "conflict", ["deck"] = Entry(stored) };
         character.Decks.Remove(stored);
+        character.Trash.Add(stored.Born);
         if (string.Equals(character.Active, name, StringComparison.OrdinalIgnoreCase))
             character.Active = null;
         return new JsonObject { ["op"] = "delete", ["name"] = name, ["outcome"] = "deleted", ["active"] = character.Active };

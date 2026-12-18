@@ -10,11 +10,11 @@ public static class LinkToken
 
     static readonly byte[] Entropy = "Chaos Launcher link"u8.ToArray();
 
-    public static string? Read(string folder)
+    public static string? Read(string folder, string name = FileName)
     {
         try
         {
-            byte[] sealedBytes = File.ReadAllBytes(Path.Combine(folder, FileName));
+            byte[] sealedBytes = File.ReadAllBytes(Path.Combine(folder, name));
             string token = Encoding.ASCII.GetString(Unprotect(sealedBytes));
             return token.Length > 0 && token.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? token : null;
         }
@@ -24,13 +24,13 @@ public static class LinkToken
         }
     }
 
-    public static void Write(string folder, string token)
+    public static void Write(string folder, string token, string name = FileName)
     {
         Directory.CreateDirectory(folder);
-        LauncherFiles.Replace(Path.Combine(folder, FileName), Protect(Encoding.ASCII.GetBytes(token)));
+        LauncherFiles.Replace(Path.Combine(folder, name), Protect(Encoding.ASCII.GetBytes(token)));
     }
 
-    public static void Forget(string folder) => LauncherFiles.TryDelete(Path.Combine(folder, FileName));
+    public static void Forget(string folder, string name = FileName) => LauncherFiles.TryDelete(Path.Combine(folder, name));
 
     internal static byte[] Protect(byte[] plain) => Crypt(plain, protect: true);
 

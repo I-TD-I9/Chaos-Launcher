@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace Chaos.Sync;
 
 public enum LinkOutcome
@@ -14,6 +16,10 @@ public enum LinkOutcome
 
 public sealed class LinkFlow(SyncApi api, string launcherFolder, TimeProvider? clock = null)
 {
+    public const int PageMost = 300;
+
+    public static readonly TimeSpan PollGrace = TimeSpan.FromSeconds(3);
+
     readonly TimeProvider clock = clock ?? TimeProvider.System;
 
     public static string? Label() => null;
@@ -25,19 +31,21 @@ public sealed class LinkFlow(SyncApi api, string launcherFolder, TimeProvider? c
             return Refused(start.Failure);
         var grant = start.Value!;
         show(grant);
-        var expires = clock.GetUtcNow() + TimeSpan.FromSeconds(grant.ExpiresIn);
-        int interval = grant.Interval;
+        var expires = clock.GetUtcNow() + TimeSpan.FromSeconds(Math.Clamp(grant.ExpiresIn, SyncApi.ExpiresLeast, SyncApi.ExpiresMost));
+        int interval = Clamp(grant.Interval);
+        using var pollStop = new CancellationTokenSource(Timeout.InfiniteTimeSpan, clock);
+        using var arm = cancel.Register(() => pollStop.CancelAfter(PollGrace));
         while (true)
         {
             await Task.Delay(TimeSpan.FromSeconds(interval), clock, cancel);
             if (clock.GetUtcNow() >= expires)
                 return LinkOutcome.Expired;
-            var poll = await api.PollAsync(grant.DeviceCode, interval, cancel);
+            var poll = await api.PollAsync(grant.DeviceCode, interval, pollStop.Token);
             if (!poll.Ok)
             {
                 if (poll.Failure is SyncFailure.Unreachable or SyncFailure.RateLimited or SyncFailure.Busy)
                 {
-                    interval = Math.Max(interval, poll.RetryAfter ?? 0);
+                    interval = Clamp(Math.Max(interval, poll.RetryAfter ?? 0));
                     continue;
                 }
                 return Refused(poll.Failure);
@@ -47,13 +55,10 @@ public sealed class LinkFlow(SyncApi api, string launcherFolder, TimeProvider? c
             {
                 case PollState.Pending:
                 case PollState.SlowDown:
-                    interval = answer.Interval;
+                    interval = Clamp(answer.Interval);
                     break;
                 case PollState.Linked:
-                    LinkToken.Write(launcherFolder, answer.Token!);
-                    var record = SyncRecord.Load(launcherFolder);
-                    record.Label = answer.Label;
-                    record.Save(launcherFolder);
+                    await KeepAsync(answer, cancel);
                     return LinkOutcome.Linked;
                 case PollState.Denied:
                     return LinkOutcome.Denied;
@@ -67,16 +72,61 @@ public sealed class LinkFlow(SyncApi api, string launcherFolder, TimeProvider? c
 
     public async Task<SyncFailure> UnlinkAsync(CancellationToken cancel = default)
     {
-        if (LinkToken.Read(launcherFolder) is not { } token)
+        if (LinkToken.Read(launcherFolder, api.Files.Link) is not { } token)
             return SyncFailure.None;
         var failure = await api.UnlinkAsync(token, cancel);
         if (failure is SyncFailure.None or SyncFailure.Ended)
         {
-            LinkToken.Forget(launcherFolder);
+            LinkToken.Forget(launcherFolder, api.Files.Link);
             return SyncFailure.None;
         }
         return failure;
     }
+
+    async Task KeepAsync(LinkPoll answer, CancellationToken cancel)
+    {
+        string token = answer.Token!;
+        if (cancel.IsCancellationRequested)
+        {
+            await api.UnlinkAsync(token);
+            cancel.ThrowIfCancellationRequested();
+        }
+        try
+        {
+            LinkToken.Write(launcherFolder, token, api.Files.Link);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            await api.UnlinkAsync(token);
+            throw;
+        }
+        try
+        {
+            var record = SyncRecord.Load(launcherFolder, api.Files.Record);
+            record.Label = answer.Label;
+            record.EndedWhy = null;
+            record.EndedAt = null;
+            record.Save(launcherFolder, api.Files.Record);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    public static Uri PageFor(Uri? verify, Uri api)
+    {
+        if (verify is { IsAbsoluteUri: true } page && page.AbsoluteUri.Length < PageMost && page.UserInfo.Length == 0)
+        {
+            if (page.Scheme == Uri.UriSchemeHttps && page.IsDefaultPort
+                && string.Equals(page.Host, ServerEndpoints.AccountPage.Host, StringComparison.OrdinalIgnoreCase))
+                return page;
+            if (api.IsLoopback && page.IsLoopback && (page.Scheme == Uri.UriSchemeHttps || page.Scheme == Uri.UriSchemeHttp))
+                return page;
+        }
+        return ServerEndpoints.AccountPage;
+    }
+
+    static int Clamp(int interval) => Math.Clamp(interval, SyncApi.IntervalLeast, SyncApi.IntervalMost);
 
     static LinkOutcome Refused(SyncFailure failure) => failure switch
     {

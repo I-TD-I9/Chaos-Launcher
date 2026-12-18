@@ -6,7 +6,7 @@ namespace Chaos.Tests;
 
 public sealed class SyncTimingTests : IDisposable
 {
-    static readonly Uri Api = new("https://api.example.test/");
+    static readonly Uri Api = ServerEndpoints.Public.Api;
     readonly string root = Path.Combine(Path.GetTempPath(), "bc-synctime-" + Guid.NewGuid().ToString("N"));
     readonly FakeSyncServer server = new();
     readonly ManualClock clock = new();
@@ -75,7 +75,7 @@ public sealed class SyncTimingTests : IDisposable
         var atStart = schedule.AtStartAsync(Saves, gameRunning: false);
         await Until(() => server.Routes.Count == 1);
         var play = schedule.BeforePlayAsync(Saves);
-        Assert.Equal(SyncOutcome.TimedOut, (await atStart).Outcome);
+        Assert.Equal(SyncOutcome.Cancelled, (await atStart).Outcome);
         await Until(() => server.Routes.Count == 2);
         clock.Advance(SyncSchedule.PlayLimit);
         Assert.Equal(SyncOutcome.TimedOut, (await play).Outcome);
@@ -114,8 +114,23 @@ public sealed class SyncTimingTests : IDisposable
         var atStart = schedule.AtStartAsync(Saves, gameRunning: false);
         await Until(() => server.Routes.Count == 1);
         schedule.GameStarted();
-        Assert.Equal(SyncOutcome.TimedOut, (await atStart).Outcome);
+        Assert.Equal(SyncOutcome.Cancelled, (await atStart).Outcome);
         Assert.False(Directory.Exists(Folder));
+    }
+
+    [Fact]
+    public async Task ExitWithAnotherClientOpenSyncsNothing()
+    {
+        var schedule = Schedule();
+        await schedule.BeforePlayAsync(Saves);
+        schedule.GameStarted();
+        server.Routes.Clear();
+        File.WriteAllBytes(Path.Combine(Folder, "joey.ydc"),
+                          YdcFile.Encode(new YdcDeck([.. Enumerable.Range(0x500, 40).Select(n => (ushort)n)], [], [])));
+        var report = await schedule.AfterExitAsync(Saves, anotherRunning: true);
+        Assert.Equal(SyncOutcome.Running, report.Outcome);
+        Assert.False(schedule.GameRunning);
+        Assert.Empty(server.Routes);
     }
 
     [Fact]
@@ -131,7 +146,7 @@ public sealed class SyncTimingTests : IDisposable
         Assert.Equal(SyncOutcome.Done, report.Outcome);
         Assert.Equal(1, report.Sent);
         Assert.NotNull(zero.Find("joey"));
-        Assert.Equal("/api/sync/push", server.Routes[^2]);
+        Assert.Equal("/api/sync/push", server.Routes[^1]);
     }
 
     sealed class LinkServer : HttpMessageHandler
