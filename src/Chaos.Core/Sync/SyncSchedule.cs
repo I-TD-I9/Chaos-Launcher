@@ -3,15 +3,20 @@ namespace Chaos.Sync;
 // What PLAY learned before the game starts. Ticket: null when none was asked for.
 public sealed record PlayStart(SyncReport? Pass, TicketResult? Ticket);
 
-public sealed class SyncSchedule(DeckSync sync, TimeProvider? clock = null, LoginLink? login = null)
+public sealed class SyncSchedule(DeckSync sync, TimeProvider? clock = null, LoginLink? login = null, ProfileFill? fill = null)
 {
     public static readonly TimeSpan PlayLimit = TimeSpan.FromSeconds(10);
 
     readonly TimeProvider clock = clock ?? TimeProvider.System;
     Task<SyncReport>? current;
     CancellationTokenSource? stop;
+    Task<FillReport>? filling;
+    CancellationTokenSource? fillStop;
 
     public bool GameRunning { get; private set; }
+
+    // How the last fill ended.
+    public FillReport? Filled { get; private set; }
 
     public Task<SyncReport> AtStartAsync(string? commonDir, bool gameRunning) =>
         gameRunning ? Task.FromResult(new SyncReport(SyncOutcome.Running)) : RunAsync(commonDir, CancellationToken.None, play: false);
@@ -37,16 +42,51 @@ public sealed class SyncSchedule(DeckSync sync, TimeProvider? clock = null, Logi
     public void GameStarted(string? commonDir = null)
     {
         GameRunning = true;
+        Filled = null;
         stop?.Cancel();
         sync.GameStarted(commonDir);
     }
 
-    public Task<SyncReport> AfterExitAsync(string? commonDir, bool anotherRunning = false)
+    // Once the game runs with a ticket, until the login has come and the decks are in place.
+    public void StartFill(string? commonDir)
+    {
+        if (fill is null || commonDir is null || !GameRunning || filling is not null)
+            return;
+        var own = new CancellationTokenSource();
+        fillStop = own;
+        filling = FillAsync(commonDir, own.Token);
+    }
+
+    public async Task<SyncReport> AfterExitAsync(string? commonDir, bool anotherRunning = false)
     {
         GameRunning = false;
+        await StopFillAsync();
         if (anotherRunning)
-            return Task.FromResult(new SyncReport(SyncOutcome.Running));
-        return RunAsync(commonDir, CancellationToken.None, play: false);
+            return new SyncReport(SyncOutcome.Running);
+        var report = await RunAsync(commonDir, CancellationToken.None, play: false);
+        return Filled is { Later: > 0 } && report is { Outcome: SyncOutcome.Done, Written: > 0 }
+            ? report with { Notes = [.. report.Notes, new SyncNote(SyncNoteKind.Arrived)] }
+            : report;
+    }
+
+    async Task<FillReport> FillAsync(string commonDir, CancellationToken cancel)
+    {
+        try
+        {
+            return Filled = await fill!.RunAsync(commonDir, cancel);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Filled = new FillReport(FillOutcome.Unwritable);
+        }
+    }
+
+    async Task StopFillAsync()
+    {
+        fillStop?.Cancel();
+        if (filling is { } running)
+            await running;
+        (filling, fillStop) = (null, null);
     }
 
     async Task StopAsync()

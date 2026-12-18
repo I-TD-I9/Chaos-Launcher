@@ -55,7 +55,7 @@ public sealed partial class MainViewModel : ObservableObject
         sync = new SyncApi(SyncApi.CreateClient(), server.Api);
         deckSync = new DeckSync(sync, LauncherSettings.Folder, gameRunning: () => running || GameProcess.IsRunning(game?.Path));
         login = new LoginLink(sync, LauncherSettings.Folder, deckSync);
-        decks = new SyncSchedule(deckSync, null, login);
+        decks = new SyncSchedule(deckSync, null, login, new ProfileFill(sync, LauncherSettings.Folder));
         LoadSync();
     }
 
@@ -241,6 +241,8 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 var process = GameStarter.Start(client, start, resolution, home, ticket);
                 decks.GameStarted(root.Folder);
+                if (ticket is not null)
+                    decks.StartFill(root.Folder);
                 Running = true;
                 process.Exited += (_, _) => ui.Post(_ => GameExited(root.Folder), null);
                 process.EnableRaisingEvents = true;

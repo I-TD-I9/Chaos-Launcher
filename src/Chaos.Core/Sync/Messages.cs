@@ -5,6 +5,8 @@ public static class Messages
     public static string Removed(int count) =>
         count == 1 ? "1 deck deleted elsewhere was removed here." : $"{count} decks deleted elsewhere were removed here.";
 
+    public const string Arrived = "Your decks are here now. Press Play again.";
+
     public const string NoFolder = "Couldn't find the game's save folder. Decks aren't synced this time.";
 
     const string TimedOutText = "Syncing took too long, so the game uses the decks on this PC.";
@@ -25,6 +27,9 @@ public static class Messages
         {
             switch (note.Kind)
             {
+                case SyncNoteKind.Arrived:
+                    lines.Add((-1, Arrived));
+                    break;
                 case SyncNoteKind.KeptBoth:
                     lines.Add((0, $"“{note.Name}” differed from the one on the server. Both are kept, and yours is “{note.Text}”."));
                     break;

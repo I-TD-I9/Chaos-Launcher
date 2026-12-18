@@ -28,6 +28,7 @@ public enum SyncNoteKind
     KeptBoth,
     Refused,
     Removed,
+    Arrived,
 }
 
 public sealed record SyncNote(SyncNoteKind Kind, string? Name = null, int Count = 0, string? Text = null);
@@ -77,6 +78,7 @@ public sealed class DeckSync(SyncApi api, string launcherFolder, TimeProvider? c
         using var held = taken;
         var record = SyncRecord.Load(launcherFolder, clock.GetUtcNow(), api.Files.Record);
         string profiles = ProfileFolder.ProfilesOf(commonDir);
+        ProfileFill.RemoveLeftovers(root);
         if (ClearVanished(record, profiles, root))
             Save(record);
         if (record.NotBefore is { } notBefore && clock.GetUtcNow() < notBefore)
@@ -271,7 +273,7 @@ public sealed class DeckSync(SyncApi api, string launcherFolder, TimeProvider? c
     static bool Moved(CharacterRecord rec, SyncRecord record, string root) =>
         (rec.Root ?? record.Root) is { } was && !Same(was, root);
 
-    static DateTimeOffset? CreatedOf(string folder) =>
+    internal static DateTimeOffset? CreatedOf(string folder) =>
         Directory.Exists(folder) ? new DateTimeOffset(Directory.GetCreationTimeUtc(folder), TimeSpan.Zero) : null;
 
     // FAT32 keeps a creation time in local time, so it moves by an hour when daylight saving changes.

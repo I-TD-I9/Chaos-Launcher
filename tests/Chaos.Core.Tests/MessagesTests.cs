@@ -122,7 +122,7 @@ public sealed class MessagesTests
     {
         var all = new List<string>
         {
-            Messages.NoFolder, Messages.Syncing,Messages.Removed(1), Messages.Removed(2),
+            Messages.NoFolder, Messages.Syncing, Messages.Arrived, Messages.Removed(1), Messages.Removed(2),
             SyncRow.Off, SyncRow.TurnOn, SyncRow.TurnOff, SyncRow.FailedText, SyncRow.NotYet,
         };
         var notes = Enum.GetValues<SyncNoteKind>().Select(kind => new SyncNote(kind, "deck1", 2, "text")).ToArray();
@@ -166,6 +166,12 @@ public sealed class MessagesTests
     {
         Assert.Empty(Play(Report(outcome)));
         Assert.Empty(Play(Report(outcome), play: false));
+    }
+
+    [Fact]
+    public void ArrivedIsTheOneLineOfTheNewPc()
+    {
+        Assert.Equal(["Your decks are here now. Press Play again."], Play(Report(SyncOutcome.Done, new SyncNote(SyncNoteKind.Arrived)), play: false));
     }
 
     [Fact]
