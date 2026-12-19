@@ -17,9 +17,10 @@ public sealed class CoverPictures(HttpClient http, Uri api, TimeProvider? clock 
 
     static string ListPath(string folder) => Path.Combine(Result(folder), "selectpack.txt");
 
-    // A list that doesn't suit the game is refused like a corrupt one.
+    // A list or a banner that doesn't suit the game is refused like a corrupt one.
     private protected override bool Accepts(ArtFile file, string path) =>
-        file.Path != ArtManifest.CoverList || CoverList.Accepts(File.ReadAllBytes(path), stock ?? CoverList.Stock);
+        file.Path == ArtManifest.CoverList ? CoverList.Accepts(File.ReadAllBytes(path), stock ?? CoverList.Stock)
+        : !Banner.IsBanner(file.Path) || Banner.HasHeader(File.ReadAllBytes(path));
 
     private protected override void RemoveLinks(string folder)
     {

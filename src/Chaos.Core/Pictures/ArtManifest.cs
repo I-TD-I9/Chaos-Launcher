@@ -88,13 +88,15 @@ public sealed partial class ArtManifest
             return (null, $"too many bytes: {total}");
         if (covers && !paths.Contains(CoverList))
             return (null, "no selectpack.txt");
+        if (covers && Banner.Problem(files) is { } banner)
+            return (null, banner);
         return (new ArtManifest(files), null);
     }
 
     [GeneratedRegex(@"\Adata/(card|mini)/(?!(con|prn|aux|nul|com[0-9]|lpt[0-9])\.)[a-z0-9_]+\.(jpg|txt)\z", RegexOptions.CultureInvariant)]
     private static partial Regex PicturePath();
 
-    [GeneratedRegex(@"\Adata/y/online/result/(?:selectpack\.txt|(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\.)[a-z0-9]+(?:-[a-z0-9]+)*\.bmp)\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\Adata/y/online/result/(?:selectpack\.txt|gift_betatest_[efgijs]\.bmp|(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\.)[a-z0-9]+(?:-[a-z0-9]+)*\.bmp)\z", RegexOptions.CultureInvariant)]
     private static partial Regex CoverPath();
 
     [GeneratedRegex(@"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant)]
