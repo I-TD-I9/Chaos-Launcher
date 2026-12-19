@@ -374,6 +374,18 @@ public sealed class SyncApiTests : IDisposable
         Assert.Equal(("/api/sync/ticket", "Bearer " + Token, "{}", "application/json"), (seen.Path, seen.Auth, seen.Body, seen.Type));
     }
 
+    [Fact]
+    public async Task SaysInTheTicketRequestOnlyThatTheBannerIsInPlace()
+    {
+        Serve(HttpStatusCode.OK, $$"""{"ok": true, "ticket": "{{Ticket}}"}""");
+        var api = Sync();
+        Assert.Equal(Ticket, (await api.TicketAsync(Token, banner: true)).Value!.Text);
+        await api.TicketAsync(Token, banner: false);
+        await api.TicketAsync(Token);
+        Assert.Equal(["""{"banner":true}""", "{}", "{}"], server.Seen.Select(seen => seen.Body));
+        Assert.All(server.Seen, seen => Assert.Equal(("/api/sync/ticket", "Bearer " + Token, "application/json"), (seen.Path, seen.Auth, seen.Type)));
+    }
+
     [Theory]
     [InlineData("1.abc def")]
     [InlineData("1.abc\"def")]

@@ -383,4 +383,57 @@ public sealed class LoginLinkTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => play);
         Assert.Empty(fake.Asked);
     }
+
+    // The banner report rides the ticket request.
+
+    [Fact]
+    public async Task TheBannerFlagReachesTheTicketRequest()
+    {
+        var link = Link();
+        await link.TicketAsync();
+        await link.TicketAsync(banner: true);
+        await link.TicketAsync(banner: false);
+        Assert.Equal(["{}", """{"banner":true}""", "{}"], server.Seen.Select(seen => seen.Body));
+    }
+
+    [Theory]
+    [InlineData(true, """{"banner":true}""")]
+    [InlineData(false, "{}")]
+    public async Task APlayPassesTheBannerFlagOn(bool banner, string body)
+    {
+        var link = Link(out var decks);
+        var schedule = new SyncSchedule(decks, clock, login: link);
+        var start = await schedule.BeforeStartAsync(Saves, pass: false, ticket: true, banner);
+        Assert.NotNull(start.Ticket!.Ticket);
+        Assert.Equal(body, Assert.Single(server.Seen).Body);
+    }
+
+    [Fact]
+    public async Task APlayWithoutTheFlagSendsNone()
+    {
+        var link = Link(out var decks);
+        var schedule = new SyncSchedule(decks, clock, login: link);
+        await schedule.BeforeStartAsync(Saves, pass: false, ticket: true);
+        Assert.Equal("{}", Assert.Single(server.Seen).Body);
+    }
+
+    [Fact]
+    public async Task APlayWithNoTicketSaysNothingOfTheBanner()
+    {
+        var link = Link(out var decks);
+        var schedule = new SyncSchedule(decks, clock, login: link);
+        var start = await schedule.BeforeStartAsync(Saves, pass: false, ticket: false, banner: true);
+        Assert.Null(start.Ticket);
+        Assert.Empty(server.Seen);
+    }
+
+    [Theory]
+    [InlineData(SyncOutcome.Unreachable)]
+    [InlineData(SyncOutcome.Outdated)]
+    public async Task ABannerFlagAsksNothingOfAnUnreachableServer(SyncOutcome pass)
+    {
+        var result = await Link().ForPlayAsync(new SyncReport(pass), banner: true);
+        Assert.Null(result.Ticket);
+        Assert.Empty(server.Seen);
+    }
 }

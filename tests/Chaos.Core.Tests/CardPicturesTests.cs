@@ -27,7 +27,7 @@ public sealed class CardPicturesTests : IDisposable
             Directory.Delete(root, recursive: true);
     }
 
-    sealed class FakeServer : HttpMessageHandler
+    internal sealed class FakeServer : HttpMessageHandler
     {
         public Dictionary<string, Func<HttpResponseMessage>> Routes { get; } = [];
 
@@ -61,11 +61,11 @@ public sealed class CardPicturesTests : IDisposable
         }
     }
 
-    static string Sha(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
+    internal static string Sha(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
 
-    static string Stored(string path, byte[] content) => Sha(content) + Path.GetExtension(path);
+    internal static string Stored(string path, byte[] content) => Sha(content) + Path.GetExtension(path);
 
-    static HttpResponseMessage Ok(byte[] content, string type = "application/octet-stream")
+    internal static HttpResponseMessage Ok(byte[] content, string type = "application/octet-stream")
     {
         var reply = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
         reply.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(type);
