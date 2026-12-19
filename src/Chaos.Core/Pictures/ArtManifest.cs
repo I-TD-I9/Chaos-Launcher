@@ -4,10 +4,17 @@ using Chaos.Client;
 
 namespace Chaos.Pictures;
 
-/// <summary>A card picture file from the server's manifest.</summary>
+/// <summary>A picture file from one of the server's manifests.</summary>
 public readonly record struct ArtFile(string Path, string Sha256, long Size)
 {
     public string StoredName => Sha256 + System.IO.Path.GetExtension(Path);
+}
+
+/// <summary>Which manifest, and so which rules.</summary>
+public enum ArtKind
+{
+    Cards,
+    Covers,
 }
 
 public sealed partial class ArtManifest
@@ -16,12 +23,23 @@ public sealed partial class ArtManifest
     public const long MaxFileSize = 2 * 1024 * 1024;
     public const long MaxTotalSize = 300L * 1024 * 1024;
 
+    public const int MaxCoverFiles = 260;
+    public const long MaxCoverFileSize = 1024 * 1024;
+    public const long MaxCoverTotalSize = 64L * 1024 * 1024;
+
+    public const string CoverFolder = "data/y/online/result";
+    public const string CoverList = CoverFolder + "/selectpack.txt";
+
     ArtManifest(IReadOnlyList<ArtFile> files) => Files = files;
 
     public IReadOnlyList<ArtFile> Files { get; }
 
-    public static (ArtManifest? Manifest, string? Problem) Read(ReadOnlyMemory<byte> json)
+    public static (ArtManifest? Manifest, string? Problem) Read(ReadOnlyMemory<byte> json, ArtKind kind = ArtKind.Cards)
     {
+        bool covers = kind == ArtKind.Covers;
+        int maxFiles = covers ? MaxCoverFiles : MaxFiles;
+        long maxFileSize = covers ? MaxCoverFileSize : MaxFileSize;
+        long maxTotal = covers ? MaxCoverTotalSize : MaxTotalSize;
         JsonElement root;
         try
         {
@@ -40,7 +58,7 @@ public sealed partial class ArtManifest
         if (root.TryGetProperty("client", out var client)
             && (client.ValueKind != JsonValueKind.String || client.GetString() != SupportedClient.Version))
             return (null, $"pictures for client {client}, not {SupportedClient.Version}");
-        if (list.GetArrayLength() > MaxFiles)
+        if (list.GetArrayLength() > maxFiles)
             return (null, $"too many files: {list.GetArrayLength()}");
 
         var files = new List<ArtFile>();
@@ -55,24 +73,29 @@ public sealed partial class ArtManifest
                 || !size.TryGetInt64(out long bytes))
                 return (null, $"bad entry: {entry}");
             var file = new ArtFile(path.GetString()!, sha.GetString()!, bytes);
-            if (!PicturePath().IsMatch(file.Path))
+            if (!(covers ? CoverPath() : PicturePath()).IsMatch(file.Path))
                 return (null, $"bad path: {file.Path}");
             if (!Hash().IsMatch(file.Sha256))
                 return (null, $"bad SHA-256 for {file.Path}: {file.Sha256}");
-            if (file.Size is < 0 or > MaxFileSize)
+            if (file.Size < 0 || file.Size > maxFileSize)
                 return (null, $"bad size for {file.Path}: {file.Size}");
             if (!paths.Add(file.Path))
                 return (null, $"{file.Path} listed twice");
             total += file.Size;
             files.Add(file);
         }
-        if (total > MaxTotalSize)
+        if (total > maxTotal)
             return (null, $"too many bytes: {total}");
+        if (covers && !paths.Contains(CoverList))
+            return (null, "no selectpack.txt");
         return (new ArtManifest(files), null);
     }
 
     [GeneratedRegex(@"\Adata/(card|mini)/(?!(con|prn|aux|nul|com[0-9]|lpt[0-9])\.)[a-z0-9_]+\.(jpg|txt)\z", RegexOptions.CultureInvariant)]
     private static partial Regex PicturePath();
+
+    [GeneratedRegex(@"\Adata/y/online/result/(?:selectpack\.txt|(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\.)[a-z0-9]+(?:-[a-z0-9]+)*\.bmp)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex CoverPath();
 
     [GeneratedRegex(@"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant)]
     private static partial Regex Hash();

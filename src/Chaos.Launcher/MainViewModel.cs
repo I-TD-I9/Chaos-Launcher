@@ -35,6 +35,7 @@ public sealed partial class MainViewModel : ObservableObject
     readonly ServerEndpoints server;
     readonly HttpClient http;
     readonly CardPictures pictures;
+    readonly CoverPictures covers;
     readonly TitleNames titles;
     readonly SyncApi sync;
     readonly DeckSync deckSync;
@@ -51,6 +52,7 @@ public sealed partial class MainViewModel : ObservableObject
         http = new HttpClient { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 1 << 20 };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ChaosLauncher", Releases.Current.ToString()));
         pictures = new CardPictures(http, server.Api);
+        covers = new CoverPictures(http, server.Api);
         titles = new TitleNames(http, server.Api);
         sync = new SyncApi(SyncApi.CreateClient(), server.Api);
         deckSync = new DeckSync(sync, LauncherSettings.Folder, gameRunning: () => running || GameProcess.IsRunning(game?.Path));
@@ -352,6 +354,7 @@ public sealed partial class MainViewModel : ObservableObject
         string bc = Path.Combine(WorkingFolder.Path, WorkingFolder.Overrides);
         var fetchingTitles = titles.FetchAsync();
         var outcome = await pictures.UpdateAsync(bc, progress);
+        outcome = PictureUpdater.Worse(outcome, await covers.UpdateAsync(bc, progress));
         done = true;
         PicturesMeter = null;
         PicturesText = outcome switch
