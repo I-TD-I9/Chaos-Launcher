@@ -65,6 +65,8 @@ public static partial class ClientPatcher
         NameOwnTitles(image);
         LimitGunslingerLook(image);
         CarryLinkTicket(image);
+        ClampPackCovers(image);
+        SetGateVersion(image);
         // Retail leaves it at zero.
         image.UpdateChecksum();
         return image.Bytes;

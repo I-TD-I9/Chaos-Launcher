@@ -16,9 +16,9 @@ static class TestImage
     public const int ListsRaw = 0x9400;
     public const int LobbyRaw = 0xE400;
     public const int RegionRaw = 0x25400;
-    public const int LinksRaw = 0x26400;
-    public const int ResourceRaw = 0x2D400;
-    public const int Length = 0x2D800;
+    public const int LinksRaw = RegionRaw + RegionSize;
+    public const int ResourceRaw = LinksRaw + LinksSize;
+    public const int Length = ResourceRaw + 0x400;
     public const uint UpdaterRva = 0x14000;
     public const int UpdaterSize = 0x3000;
     public const uint RegistryRva = 0xA4000;
@@ -31,8 +31,11 @@ static class TestImage
     public const uint LobbyRva = 0x262000;
     public const int LobbySize = 0x17000;
     public const uint RegionRva = 0x29F000;
-    public const uint LinksRva = 0x315000;
-    public const int LinksSize = 0x7000;
+    // Up to the page of the pack screen.
+    public const int RegionSize = 0x5000;
+    // From the gate version to the last web link.
+    public const uint LinksRva = 0x310000;
+    public const int LinksSize = 0xC000;
     public const uint ResourceRva = 0x794000;
     public const uint ResourceVirtualSize = 0x32E0;
 
@@ -87,6 +90,8 @@ static class TestImage
         (0x67826B, [0x33, 0xF6, 0xB8, 0x20, 0xB6, 0x71, 0x00]),
         (0x6783B7, [0x25, 0xFF, 0xFF, 0x00, 0x00]),
         (0x6776F6, [0xE8, 0xC5, 0xD9, 0xF8, 0xFF]),
+        (0x6A33C7, [0x8A, 0x84, 0x29, 0xC0, 0x31, 0x00, 0x00, 0x83, 0xC0, 0x07]),
+        (0x7101E0, "Ver.060110.00"u8.ToArray()),
     ];
 
     public static readonly (uint Va, string Url)[] WebLinks =
@@ -127,7 +132,7 @@ static class TestImage
 
     public static int SiteOffset(uint va)
     {
-        foreach (var (rva, raw, size) in new[] { (LobbyRva, LobbyRaw, LobbySize), (RegionRva, RegionRaw, 0x1000),
+        foreach (var (rva, raw, size) in new[] { (LobbyRva, LobbyRaw, LobbySize), (RegionRva, RegionRaw, RegionSize),
                                                  (CodeRva, CodeRaw, 0x1000), (LinksRva, LinksRaw, LinksSize) })
             if (va - 0x400000 >= rva && va - 0x400000 < rva + size)
                 return raw + (int)(va - 0x400000 - rva);
@@ -212,7 +217,7 @@ static class TestImage
             Section(data, table + 280 + i * 40, $".list{i}", rva, (uint)size, raw, size);
         }
         Section(data, table + 440, ".text6", LobbyRva, LobbySize, LobbyRaw, LobbySize);
-        Section(data, table + 480, ".text7", RegionRva, 0x1000, RegionRaw, 0x1000);
+        Section(data, table + 480, ".text7", RegionRva, RegionSize, RegionRaw, RegionSize);
         Section(data, table + 520, ".links", LinksRva, LinksSize, LinksRaw, LinksSize);
         Section(data, table + 560, ".rsrc", ResourceRva, ResourceVirtualSize, ResourceRaw, 0x400);
 
