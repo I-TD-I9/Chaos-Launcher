@@ -324,89 +324,105 @@ public sealed class FileGateTests : IDisposable
     }
 
     [Fact]
-    public async Task SharingErrorThatPassesIsRetried()
+    public void SharingErrorThatPassesIsRetried()
     {
         byte[] held = Put("kaiba", 40);
-        var hold = new FileStream(DeckFile("kaiba"), FileMode.Open, FileAccess.Read, FileShare.Read);
-        var release = Task.Run(async () =>
+        using var hold = new FileStream(DeckFile("kaiba"), FileMode.Open, FileAccess.Read, FileShare.Read);
+        var waits = new List<TimeSpan>();
+        var gate = new FileGate(Folder, Backups, () => false, clock, TimeSpan.FromMilliseconds(100), pause: wait =>
         {
-            await Task.Delay(150);
+            waits.Add(wait);
             hold.Dispose();
         });
-        var gate = new FileGate(Folder, Backups, () => false, clock, TimeSpan.FromMilliseconds(100));
         Assert.True(gate.Overwrite("kaiba", Deck(41), Hash(held)).Done);
-        await release;
+        Assert.Equal([TimeSpan.FromMilliseconds(100)], waits);
         Assert.Equal(Deck(41), File.ReadAllBytes(DeckFile("kaiba")));
+    }
+
+    [Fact]
+    public void SharingErrorThatStaysIsGivenUpOnAfterFiveTries()
+    {
+        byte[] held = Put("kaiba", 40);
+        using var hold = new FileStream(DeckFile("kaiba"), FileMode.Open, FileAccess.Read, FileShare.Read);
+        int waits = 0;
+        var gate = new FileGate(Folder, Backups, () => false, clock, TimeSpan.Zero, pause: _ => waits++);
+        Assert.Equal(GateRefusal.Locked, gate.Overwrite("kaiba", Deck(41), Hash(held)).Refusal);
+        Assert.Equal(FileGate.Retries - 1, waits);
+        Assert.False(File.Exists(DeckFile("kaiba") + ".new"));
     }
 
     static FileStream Hold(string path) => new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
 
-    static Task LetGoAfter(FileStream hold, byte[]? content, Action? then = null) => Task.Run(async () =>
+    // What happens while a gate waits to try again: the other side writes, the game starts, the file is let go.
+    static Action<TimeSpan> Meanwhile(FileStream hold, byte[]? content, bool release, Action? then = null)
     {
-        await Task.Delay(150);
-        if (content is not null)
+        bool done = false;
+        return _ =>
         {
-            hold.SetLength(0);
-            hold.Write(content);
-            hold.Flush();
-        }
-        if (then is not null)
-        {
-            then();
-            await Task.Delay(300);
-        }
-        hold.Dispose();
-    });
+            if (done)
+                return;
+            done = true;
+            if (content is not null)
+            {
+                hold.SetLength(0);
+                hold.Write(content);
+                hold.Flush();
+            }
+            then?.Invoke();
+            if (release)
+                hold.Dispose();
+        };
+    }
 
-    FileGate Patient(Func<bool>? gameRunning = null) =>
-        new(Folder, Backups, gameRunning ?? (() => false), clock, TimeSpan.FromMilliseconds(200));
+    FileGate Patient(Action<TimeSpan> pause, Func<bool>? gameRunning = null) =>
+        new(Folder, Backups, gameRunning ?? (() => false), clock, TimeSpan.Zero, pause: pause);
 
     [Fact]
-    public async Task AFileChangedWhileTheOverwriteWaitsIsKept()
+    public void AFileChangedWhileTheOverwriteWaitsIsKept()
     {
         byte[] held = Put("kaiba", 40);
         byte[] theirs = Deck(43, 0x500);
-        var release = LetGoAfter(Hold(DeckFile("kaiba")), theirs);
-        var result = Patient().Overwrite("kaiba", Deck(41), Hash(held));
-        await release;
+        using var hold = Hold(DeckFile("kaiba"));
+        var result = Patient(Meanwhile(hold, theirs, release: true)).Overwrite("kaiba", Deck(41), Hash(held));
         Assert.Equal(GateRefusal.Mismatch, result.Refusal);
         Assert.Equal(theirs, File.ReadAllBytes(DeckFile("kaiba")));
         Assert.False(File.Exists(DeckFile("kaiba") + ".new"));
     }
 
     [Fact]
-    public async Task AFileChangedWhileTheDeleteWaitsIsKept()
+    public void AFileChangedWhileTheDeleteWaitsIsKept()
     {
         byte[] held = Put("kaiba", 40);
         byte[] theirs = Deck(43, 0x500);
-        var release = LetGoAfter(Hold(DeckFile("kaiba")), theirs);
-        var result = Patient().Delete("kaiba", Hash(held));
-        await release;
+        using var hold = Hold(DeckFile("kaiba"));
+        var result = Patient(Meanwhile(hold, theirs, release: true)).Delete("kaiba", Hash(held));
         Assert.Equal(GateRefusal.Mismatch, result.Refusal);
         Assert.Equal(theirs, File.ReadAllBytes(DeckFile("kaiba")));
     }
 
     [Fact]
-    public async Task AGameStartedWhileTheOverwriteWaitsKeepsTheFile()
+    public void AGameStartedWhileTheOverwriteWaitsKeepsTheFile()
     {
         byte[] held = Put("kaiba", 40);
         bool started = false;
-        var release = LetGoAfter(Hold(DeckFile("kaiba")), null, () => started = true);
-        var result = Patient(() => started).Overwrite("kaiba", Deck(41), Hash(held));
-        await release;
+        using var hold = Hold(DeckFile("kaiba"));
+        var result = Patient(Meanwhile(hold, null, release: false, () => started = true), () => started)
+            .Overwrite("kaiba", Deck(41), Hash(held));
+        hold.Dispose();
         Assert.Equal(GateRefusal.Running, result.Refusal);
         Assert.Equal(held, File.ReadAllBytes(DeckFile("kaiba")));
         Assert.False(File.Exists(DeckFile("kaiba") + ".new"));
     }
 
     [Fact]
-    public async Task AGameStartedWhileTheDeleteWaitsKeepsTheFile()
+    public void AGameStartedWhileTheDeleteWaitsKeepsTheFile()
     {
         byte[] held = Put("kaiba", 40);
         bool started = false;
-        var release = LetGoAfter(Hold(DeckFile("kaiba")), null, () => started = true);
-        var result = Patient(() => started).Delete("kaiba", Hash(held));
-        await release;
+        using var hold = Hold(DeckFile("kaiba"));
+        var result = Patient(Meanwhile(hold, null, release: false, () => started = true), () => started)
+            .Delete("kaiba", Hash(held));
+        hold.Dispose();
         Assert.Equal(GateRefusal.Running, result.Refusal);
         Assert.Equal(held, File.ReadAllBytes(DeckFile("kaiba")));
     }
@@ -444,13 +460,12 @@ public sealed class FileGateTests : IDisposable
     }
 
     [Fact]
-    public async Task AConfigChangedWhileTheActiveDeckWaitsIsKept()
+    public void AConfigChangedWhileTheActiveDeckWaitsIsKept()
     {
         File.WriteAllBytes(Config, "deck1\r\n"u8.ToArray());
         byte[] theirs = "joey\r\n"u8.ToArray();
-        var release = LetGoAfter(Hold(Config), theirs);
-        var result = Patient().SetActive("kaiba", "deck1");
-        await release;
+        using var hold = Hold(Config);
+        var result = Patient(Meanwhile(hold, theirs, release: true)).SetActive("kaiba", "deck1");
         Assert.Equal(GateRefusal.Mismatch, result.Refusal);
         Assert.Equal(theirs, File.ReadAllBytes(Config));
     }

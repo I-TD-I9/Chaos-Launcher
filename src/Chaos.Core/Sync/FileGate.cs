@@ -21,7 +21,8 @@ public readonly record struct GateResult(GateRefusal Refusal, string? ReadBack =
 }
 
 public sealed class FileGate(string folder, string backups, Func<bool> gameRunning, TimeProvider? clock = null,
-                             TimeSpan? retryDelay = null, Func<string, byte[]?>? readBack = null)
+                             TimeSpan? retryDelay = null, Func<string, byte[]?>? readBack = null,
+                             Action<TimeSpan>? pause = null)
 {
     public const int Retries = 5;
 
@@ -38,6 +39,8 @@ public sealed class FileGate(string folder, string backups, Func<bool> gameRunni
     readonly TimeProvider clock = clock ?? TimeProvider.System;
     readonly TimeSpan retryDelay = retryDelay ?? RetryDelay;
     readonly Func<string, byte[]?> readBack = readBack ?? LauncherFiles.ReadShared;
+    // Between tries; a test steps in here instead of waiting.
+    readonly Action<TimeSpan> pause = pause ?? Thread.Sleep;
     string? stamp;
 
     public GateResult Create(string name, byte[] bytes)
@@ -247,7 +250,7 @@ public sealed class FileGate(string folder, string backups, Func<bool> gameRunni
             {
                 if (attempt == Retries)
                     throw;
-                Thread.Sleep(retryDelay);
+                pause(retryDelay);
             }
         }
     }
