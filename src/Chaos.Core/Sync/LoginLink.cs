@@ -48,17 +48,6 @@ public sealed class LoginLink(SyncApi api, string launcherFolder, DeckSync decks
         return new TicketResult(null, SyncFailure.Unreachable);
     }
 
-    public async Task<SyncFailure> TurnOffAsync(CancellationToken cancel = default)
-    {
-        if (LinkToken.Read(launcherFolder, api.Files.Link) is not { } token)
-            return SyncFailure.None;
-        var failure = await api.UnlinkAsync(token, cancel);
-        if (failure is not (SyncFailure.None or SyncFailure.Ended))
-            return failure;
-        Drop();
-        return SyncFailure.None;
-    }
-
     // A new T, kept only when the record is clear of the old one and it reads back.
     string? Make()
     {

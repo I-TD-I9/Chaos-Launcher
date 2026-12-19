@@ -198,8 +198,6 @@ public partial class MainWindow : Window
 
     void Account_Click(object sender, RoutedEventArgs e) => MainViewModel.OpenAccount();
 
-    async void Sync_Click(object sender, RoutedEventArgs e) => await model.ToggleSyncAsync();
-
     void Project_Click(object sender, RoutedEventArgs e) => MainViewModel.Open(Releases.ProjectPage);
 
     async void UpdateNow_Click(object sender, RoutedEventArgs e) => await model.UpdateNowAsync();

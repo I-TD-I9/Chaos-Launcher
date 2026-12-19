@@ -15,7 +15,6 @@ public sealed class LoginLinkTests : IDisposable
         server.Answer = (path, _) => path switch
         {
             "/api/sync/ticket" => (HttpStatusCode.OK, $$"""{"ok": true, "ticket": "{{ticket}}"}"""),
-            "/api/sync/unlink" => (HttpStatusCode.OK, """{"ok": true}"""),
             "/api/sync/login" => (HttpStatusCode.OK, """{"ok": true, "login": "linked"}"""),
             _ => (HttpStatusCode.NotFound, """{"ok": false, "error": "not_found"}"""),
         };
@@ -232,50 +231,6 @@ public sealed class LoginLinkTests : IDisposable
     public async Task NoPassAtAllStillAsks()
     {
         Assert.NotNull((await Link().ForPlayAsync(null)).Ticket);
-    }
-
-    [Fact]
-    public async Task TurnOffTellsTheServerAndThrowsTheSecretAway()
-    {
-        var link = Link();
-        await link.TicketAsync();
-        string made = Secret!;
-        new SyncRecord { Names = ["Zero"] }.Save(Launcher);
-        Assert.Equal(SyncFailure.None, await link.TurnOffAsync());
-        var seen = server.Seen[^1];
-        Assert.Equal(("/api/sync/unlink", "Bearer " + made), (seen.Path, seen.Auth));
-        Assert.Null(Secret);
-        Assert.Null(SyncRecord.Load(Launcher).Names);
-    }
-
-    [Fact]
-    public async Task TurnOffWithNoSecretAsksNothing()
-    {
-        Assert.Equal(SyncFailure.None, await Link().TurnOffAsync());
-        Assert.Empty(server.Seen);
-    }
-
-    [Fact]
-    public async Task TurnOffOfAnEndedSecretThrowsItAwayToo()
-    {
-        LinkToken.Write(Launcher, "old_0123456789");
-        server.Answer = (_, _) => (HttpStatusCode.Unauthorized, """{"ok": false, "error": "link_ended", "why": null}""");
-        Assert.Equal(SyncFailure.None, await Link().TurnOffAsync());
-        Assert.Null(Secret);
-    }
-
-    [Theory]
-    [InlineData(HttpStatusCode.BadGateway, "", SyncFailure.Unreachable)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, """{"ok": false, "error": "server_busy"}""", SyncFailure.Busy)]
-    [InlineData(HttpStatusCode.NotFound, """{"ok": false, "error": "not_found"}""", SyncFailure.Off)]
-    public async Task TurnOffTheServerDidNotTakeKeepsTheSecretForTheNextStart(HttpStatusCode status, string body, SyncFailure failure)
-    {
-        LinkToken.Write(Launcher, "secret_0123456789");
-        new SyncRecord { Names = ["Zero"] }.Save(Launcher);
-        server.Answer = (_, _) => (status, body);
-        Assert.Equal(failure, await Link().TurnOffAsync());
-        Assert.Equal("secret_0123456789", Secret);
-        Assert.Equal(["Zero"], SyncRecord.Load(Launcher).Names);
     }
 
     // The play step as the launcher takes it.

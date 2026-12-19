@@ -44,6 +44,20 @@ public sealed class LauncherSettingsTests : IDisposable
         Assert.Equal("127.0.0.1", LauncherSettings.Load(File).Server().GateHost);
     }
 
+    // A 0.9.4 file may still carry the old deck sync switch.
+    [Theory]
+    [InlineData("syncDecks")]
+    [InlineData("SyncDecks")]
+    public void AnOldSyncDecksKeyIsIgnoredAndDroppedOnSave(string key)
+    {
+        Directory.CreateDirectory(folder);
+        System.IO.File.WriteAllText(File, "{ \"gameFolder\": \"D:\\\\Games\", \"" + key + "\": false }");
+        var settings = LauncherSettings.Load(File);
+        Assert.Equal("D:\\Games", settings.GameFolder);
+        settings.Save(File);
+        Assert.DoesNotContain("syncdecks", System.IO.File.ReadAllText(File), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void SavesAndLoads()
     {

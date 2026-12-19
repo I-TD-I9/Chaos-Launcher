@@ -91,7 +91,7 @@ sealed class FakeSyncServer : HttpMessageHandler
     {
         string path = request.RequestUri!.AbsolutePath;
         lock (Routes)
-            (path is "/api/sync/login" or "/api/sync/ticket" or "/api/sync/unlink" ? Asked : Routes).Add(path);
+            (path is "/api/sync/login" or "/api/sync/ticket" ? Asked : Routes).Add(path);
         if (Wait is { } wait)
             await wait(path, cancel);
         if (Answer is { } answer)
@@ -107,7 +107,6 @@ sealed class FakeSyncServer : HttpMessageHandler
         {
             "/api/sync/login" => new JsonObject { ["ok"] = true, ["login"] = LoginWord },
             "/api/sync/ticket" => new JsonObject { ["ok"] = true, ["ticket"] = Ticket },
-            "/api/sync/unlink" => new JsonObject { ["ok"] = true },
             "/api/sync/state" => State(),
             "/api/sync/pull" => Pull(body),
             "/api/sync/push" => Push(body),

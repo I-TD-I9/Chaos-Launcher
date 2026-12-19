@@ -14,8 +14,7 @@ public sealed partial class MainViewModel
     readonly CancellationTokenSource closed = new();
     readonly HashSet<string> told = [];
 
-    public SyncRow Row => SyncRow.From(new SyncRowState(syncOffered, settings.SyncDecks, syncing > 0, syncFailed, syncNames,
-                                                        starting || running));
+    public SyncRow Row => SyncRow.From(new SyncRowState(syncOffered, syncing > 0, syncFailed, syncNames));
 
     public bool? SyncOffered
     {
@@ -34,7 +33,7 @@ public sealed partial class MainViewModel
     }
 
     // Whether this Play asks the server for anything.
-    bool SyncOn => settings.SyncDecks && syncOffered != false;
+    bool SyncOn => syncOffered != false;
 
     void LoadSync()
     {
@@ -43,34 +42,6 @@ public sealed partial class MainViewModel
     }
 
     static string? Joined(IReadOnlyList<string> lines) => lines.Count == 0 ? null : string.Join("\n", lines);
-
-    public async Task ToggleSyncAsync()
-    {
-        if (settings.SyncDecks)
-        {
-            settings.SyncDecks = false;
-            SaveSettings();
-            Raise(nameof(Row));
-            await TurnOffAsync();
-            return;
-        }
-        settings.SyncDecks = true;
-        SaveSettings();
-        Raise(nameof(Row));
-        await SyncAtStartAsync();
-    }
-
-    // The secret goes only when the server took the switch. Otherwise the next start tries again.
-    async Task TurnOffAsync()
-    {
-        if (settings.SyncDecks || !await Task.Run(() => login.HasToken))
-            return;
-        if (await login.TurnOffAsync() == SyncFailure.None)
-        {
-            syncNames = null;
-            Raise(nameof(Row));
-        }
-    }
 
     async Task SyncAtStartAsync()
     {

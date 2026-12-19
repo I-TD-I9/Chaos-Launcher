@@ -163,9 +163,6 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
         writer.WriteEndArray();
     };
 
-    public async Task<SyncFailure> UnlinkAsync(string token, CancellationToken cancel = default) =>
-        (await SendAsync("api/sync/unlink", token, _ => { }, _ => new object(), cancel)).Failure;
-
     static void WriteChange(Utf8JsonWriter writer, PushChange change)
     {
         writer.WriteStartObject();

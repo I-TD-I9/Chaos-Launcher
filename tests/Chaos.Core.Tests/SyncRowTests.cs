@@ -4,9 +4,9 @@ namespace Chaos.Tests;
 
 public sealed class SyncRowTests
 {
-    static SyncRow Row(bool? offered = true, bool on = true, bool syncing = false, bool failed = false,
-                       IReadOnlyList<string>? names = null, bool busy = false) =>
-        SyncRow.From(new SyncRowState(offered, on, syncing, failed, names, busy));
+    static SyncRow Row(bool? offered = true, bool syncing = false, bool failed = false,
+                       IReadOnlyList<string>? names = null) =>
+        SyncRow.From(new SyncRowState(offered, syncing, failed, names));
 
     [Theory]
     [InlineData(null)]
@@ -14,28 +14,13 @@ public sealed class SyncRowTests
     public void ThereIsNoCardWhenTheServerDoesNotOfferIt(bool? offered)
     {
         Assert.False(Row(offered).Shown);
-        Assert.False(Row(offered, on: false).Shown);
         Assert.False(Row(offered, names: ["Zero"]).Shown);
     }
 
     [Fact]
-    public void OffSaysOffAndOffersToTurnOn()
+    public void ASyncingPassShowsItsWord()
     {
-        var row = Row(on: false, names: ["Zero"]);
-        Assert.Equal((true, "Off", "Turn on", true), (row.Shown, row.Value, row.Button, row.ButtonEnabled));
-    }
-
-    [Fact]
-    public void OffStaysSwitchableWhileTheGameRuns()
-    {
-        Assert.True(Row(on: false, busy: true).ButtonEnabled);
-    }
-
-    [Fact]
-    public void ASyncingPassShowsItsWordAndGreysTheButton()
-    {
-        var row = Row(syncing: true, failed: true, names: ["Zero"]);
-        Assert.Equal(("Syncing decks\u2026", "Turn off", false), (row.Value, row.Button, row.ButtonEnabled));
+        Assert.Equal("Syncing decks\u2026", Row(syncing: true, failed: true, names: ["Zero"]).Value);
         Assert.Equal("Syncing decks\u2026", Row(syncing: true).Value);
     }
 
@@ -43,7 +28,15 @@ public sealed class SyncRowTests
     public void AFailedPassOfAKnownPcSaysSo()
     {
         var row = Row(failed: true, names: ["Zero"]);
-        Assert.Equal(("Couldn't sync. Will try again.", "Turn off", true), (row.Value, row.Button, row.ButtonEnabled));
+        Assert.Equal((true, "Couldn't sync. Will try again."), (row.Shown, row.Value));
+    }
+
+    [Fact]
+    public void ARowIsShownWheneverTheServerOffersIt()
+    {
+        Assert.True(Row().Shown);
+        Assert.True(Row(syncing: true).Shown);
+        Assert.True(Row(names: []).Shown);
     }
 
     [Fact]
@@ -68,16 +61,6 @@ public sealed class SyncRowTests
         var row = Row(names: ["Alpha", "Beta"]);
         Assert.Equal("Synced: Alpha, Beta", row.Value);
         Assert.DoesNotContain("Gamma", row.Value);
-    }
-
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public void TurnOffIsGreyedWhileTheGameStartsOrRuns(bool busy, bool enabled)
-    {
-        Assert.Equal(enabled, Row(names: ["Zero"], busy: busy).ButtonEnabled);
-        Assert.Equal(enabled, Row(busy: busy).ButtonEnabled);
-        Assert.Equal(enabled, Row(failed: true, names: ["Zero"], busy: busy).ButtonEnabled);
     }
 
     [Theory]

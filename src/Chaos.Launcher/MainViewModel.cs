@@ -67,7 +67,6 @@ public sealed partial class MainViewModel : ObservableObject
             PlayError = AdminError;
         Game = await Task.Run(() => GameLocator.Find(settings.GameFolder));
         await Task.WhenAll(CheckServerAsync(), OfferUpdateAsync(), FinishUpdateAsync());
-        await TurnOffAsync();
         await SyncAtStartAsync();
     }
 
@@ -106,7 +105,7 @@ public sealed partial class MainViewModel : ObservableObject
         private set
         {
             if (Set(ref starting, value))
-                Raise(nameof(CanPlay), nameof(PlayText), nameof(Row));
+                Raise(nameof(CanPlay), nameof(PlayText));
         }
     }
 
@@ -116,7 +115,7 @@ public sealed partial class MainViewModel : ObservableObject
         private set
         {
             if (Set(ref running, value))
-                Raise(nameof(CanPlay), nameof(PlayText), nameof(Row));
+                Raise(nameof(CanPlay), nameof(PlayText));
         }
     }
 

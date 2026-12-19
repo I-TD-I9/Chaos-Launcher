@@ -306,14 +306,6 @@ public sealed class SyncApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Unlinks()
-    {
-        Serve(HttpStatusCode.OK, """{"ok": true}""");
-        Assert.Equal(SyncFailure.None, await Sync().UnlinkAsync(Token));
-        Assert.Equal(("/api/sync/unlink", "Bearer " + Token), (server.Seen.Single().Path, server.Seen.Single().Auth));
-    }
-
-    [Fact]
     public async Task SlowServerTimesOut()
     {
         server.Wait = cancel => Task.Delay(Timeout.Infinite, cancel);

@@ -123,7 +123,7 @@ public sealed class MessagesTests
         var all = new List<string>
         {
             Messages.NoFolder, Messages.Syncing, Messages.Arrived, Messages.Removed(1), Messages.Removed(2),
-            SyncRow.Off, SyncRow.TurnOn, SyncRow.TurnOff, SyncRow.FailedText, SyncRow.NotYet,
+            SyncRow.FailedText, SyncRow.NotYet,
         };
         var notes = Enum.GetValues<SyncNoteKind>().Select(kind => new SyncNote(kind, "deck1", 2, "text")).ToArray();
         foreach (var outcome in Outcomes)
@@ -131,7 +131,7 @@ public sealed class MessagesTests
                 all.AddRange(Messages.Play(new SyncReport(outcome) { Notes = notes }, play, unwritten: false, new HashSet<string>()));
         foreach (var names in new IReadOnlyList<string>?[] { null, [], ["Zero"], ["Zero", "Kaiba"] })
             foreach (bool failed in new[] { false, true })
-                all.Add(SyncRow.From(new SyncRowState(true, true, false, failed, names, false)).Value);
+                all.Add(SyncRow.From(new SyncRowState(true, false, failed, names)).Value);
         return all;
     }
 

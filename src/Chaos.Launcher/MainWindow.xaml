@@ -336,10 +336,8 @@
                          Visibility="{Binding Row.Shown, Converter={StaticResource BoolToVisibility}}">
               <DockPanel>
                 <TextBlock Text="Sync" Style="{StaticResource SettingName}" />
-                <Button DockPanel.Dock="Right" Content="{Binding Row.Button}" Height="36" FontSize="13"
-                        IsEnabled="{Binding Row.ButtonEnabled}" Click="Sync_Click" />
                 <TextBlock Text="{Binding Row.Value}" ToolTip="{Binding Row.Value}" Foreground="{StaticResource Ink2Brush}" FontSize="14"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </DockPanel>
             </local:Glass>
 

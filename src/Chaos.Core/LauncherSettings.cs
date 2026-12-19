@@ -34,9 +34,6 @@ public sealed class LauncherSettings
 
     public Display.Resolution Resolution { get; set; }
 
-    // Deck sync is on until it is turned off.
-    public bool SyncDecks { get; set; } = true;
-
     // For testing against another server, e.g. a local one.
     public string? GateHost { get; set; }
     public int? GatePort { get; set; }
