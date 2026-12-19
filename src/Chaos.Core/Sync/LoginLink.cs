@@ -17,12 +17,12 @@ public sealed class LoginLink(SyncApi api, string launcherFolder, DeckSync decks
     public bool HasToken => LinkToken.Read(launcherFolder, api.Files.Link) is not null;
 
     // None when the pass just found the server out of reach.
-    public Task<TicketResult> ForPlayAsync(SyncReport? pass, CancellationToken cancel = default) =>
+    public Task<TicketResult> ForPlayAsync(SyncReport? pass, bool banner = false, CancellationToken cancel = default) =>
         pass is { Outcome: SyncOutcome.Unreachable or SyncOutcome.TimedOut or SyncOutcome.Outdated or SyncOutcome.Off }
             ? Task.FromResult(new TicketResult(null, pass.Outcome == SyncOutcome.Outdated ? SyncFailure.Outdated : SyncFailure.None))
-            : TicketAsync(cancel);
+            : TicketAsync(banner, cancel);
 
-    public async Task<TicketResult> TicketAsync(CancellationToken cancel = default)
+    public async Task<TicketResult> TicketAsync(bool banner = false, CancellationToken cancel = default)
     {
         using var timeout = new CancellationTokenSource(TicketLimit, clock);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel, timeout.Token);
@@ -31,7 +31,7 @@ public sealed class LoginLink(SyncApi api, string launcherFolder, DeckSync decks
             string? token = LinkToken.Read(launcherFolder, api.Files.Link) ?? Make();
             for (int attempt = 0; token is not null; attempt++)
             {
-                var reply = await api.TicketAsync(token, limit.Token);
+                var reply = await api.TicketAsync(token, banner, limit.Token);
                 if (reply.Ok)
                     return new TicketResult(reply.Value!.Text);
                 if (reply.Failure != SyncFailure.Ended)

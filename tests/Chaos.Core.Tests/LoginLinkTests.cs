@@ -203,7 +203,7 @@ public sealed class LoginLinkTests : IDisposable
     {
         using var stop = new CancellationTokenSource();
         stop.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Link().TicketAsync(stop.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Link().TicketAsync(cancel: stop.Token));
     }
 
     [Theory]
@@ -362,7 +362,7 @@ public sealed class LoginLinkTests : IDisposable
         var schedule = new SyncSchedule(decks, clock, login: new LoginLink(api, Launcher, decks, clock));
         using var closed = new CancellationTokenSource();
         closed.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => schedule.BeforeStartAsync(Saves, pass: true, ticket: true, closed.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => schedule.BeforeStartAsync(Saves, pass: true, ticket: true, closed: closed.Token));
         Assert.Empty(fake.Asked);
         Assert.Empty(fake.Routes);
     }
@@ -377,7 +377,7 @@ public sealed class LoginLinkTests : IDisposable
         var api = new SyncApi(new HttpClient(fake), Api, clock);
         var decks = new DeckSync(api, Launcher, clock);
         var schedule = new SyncSchedule(decks, clock, login: new LoginLink(api, Launcher, decks, clock));
-        var play = schedule.BeforeStartAsync(Saves, pass: true, ticket: true, closed.Token);
+        var play = schedule.BeforeStartAsync(Saves, pass: true, ticket: true, closed: closed.Token);
         await Until(() => fake.Routes.Count == 1);
         closed.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => play);

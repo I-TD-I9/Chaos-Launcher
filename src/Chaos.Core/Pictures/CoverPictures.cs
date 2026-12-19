@@ -15,6 +15,9 @@ public sealed class CoverPictures(HttpClient http, Uri api, TimeProvider? clock 
 
     public static string Result(string folder) => Path.GetFullPath(Path.Combine(folder, "data", "y", "online", "result"));
 
+    // Whether the six banner files are in place, from the set this Play applied.
+    public bool BannerInPlace(string folder) => BannerCheck.InPlace(Result(folder), Applied);
+
     static string ListPath(string folder) => Path.Combine(Result(folder), "selectpack.txt");
 
     // A list or a banner that doesn't suit the game is refused like a corrupt one.

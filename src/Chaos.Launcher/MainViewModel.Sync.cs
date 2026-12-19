@@ -110,7 +110,7 @@ public sealed partial class MainViewModel
     }
 
     // The ticket for the game, or null. A closed window ends it with a cancel.
-    async Task<string?> BeforeStartAsync(string? folder, bool gameOpen, bool unwritten)
+    async Task<string?> BeforeStartAsync(string? folder, bool gameOpen, bool unwritten, bool banner)
     {
         PlayStart began;
         syncing++;
@@ -118,7 +118,7 @@ public sealed partial class MainViewModel
         Raise(nameof(Row));
         try
         {
-            began = await decks.BeforeStartAsync(folder, pass: !gameOpen, ticket: true, closed.Token);
+            began = await decks.BeforeStartAsync(folder, pass: !gameOpen, ticket: true, banner, closed.Token);
         }
         catch (OperationCanceledException)
         {

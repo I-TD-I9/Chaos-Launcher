@@ -98,8 +98,13 @@ public sealed class SyncApi(HttpClient http, Uri api, TimeProvider? clock = null
 
     internal static SocketsHttpHandler CreateHandler() => new() { AllowAutoRedirect = false };
 
-    public Task<SyncReply<LinkTicket>> TicketAsync(string token, CancellationToken cancel = default) =>
-        SendAsync("api/sync/ticket", token, _ => { }, ReadTicket, cancel);
+    // Says in the request that the gift banner is in place, only when it is.
+    public Task<SyncReply<LinkTicket>> TicketAsync(string token, bool banner = false, CancellationToken cancel = default) =>
+        SendAsync("api/sync/ticket", token, writer =>
+        {
+            if (banner)
+                writer.WriteBoolean("banner", true);
+        }, ReadTicket, cancel);
 
     public Task<SyncReply<LoginAnswer>> LoginAsync(string token, CancellationToken cancel = default) =>
         SendAsync("api/sync/login", token, _ => { }, ReadLogin, cancel);

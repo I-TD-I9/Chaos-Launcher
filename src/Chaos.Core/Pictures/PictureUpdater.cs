@@ -43,6 +43,9 @@ public abstract class PictureUpdater
         this.clock = clock ?? TimeProvider.System;
     }
 
+    // The manifest the folder was brought in line with, or null if the last update didn't get there.
+    public ArtManifest? Applied { get; private set; }
+
     // The outcome to tell the player about when two updates ran.
     public static PicturesOutcome Worse(PicturesOutcome first, PicturesOutcome second) => Rank(second) > Rank(first) ? second : first;
 
@@ -76,6 +79,7 @@ public abstract class PictureUpdater
     public async Task<PicturesOutcome> UpdateAsync(string folder, IProgress<PicturesProgress>? progress = null,
                                                    CancellationToken cancel = default)
     {
+        Applied = null;
         using var deadline = new CancellationTokenSource(TimeLimit, clock);
         using var time = CancellationTokenSource.CreateLinkedTokenSource(cancel, deadline.Token);
         HttpStatusCode status;
@@ -114,6 +118,7 @@ public abstract class PictureUpdater
             }
             // Can't be cancelled once started.
             await Task.Run(() => Place(folder, staging, manifest, missing));
+            Applied = manifest;
             return PicturesOutcome.UpToDate;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

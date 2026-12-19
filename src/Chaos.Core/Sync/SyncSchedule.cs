@@ -30,11 +30,12 @@ public sealed class SyncSchedule(DeckSync sync, TimeProvider? clock = null, Logi
     }
 
     // The pass, then the ticket for the game. A closed window stops both.
-    public async Task<PlayStart> BeforeStartAsync(string? commonDir, bool pass, bool ticket, CancellationToken closed = default)
+    public async Task<PlayStart> BeforeStartAsync(string? commonDir, bool pass, bool ticket, bool banner = false,
+                                                  CancellationToken closed = default)
     {
         var report = pass ? await BeforePlayAsync(commonDir, closed) : null;
         closed.ThrowIfCancellationRequested();
-        var asked = ticket && login is not null ? await login.ForPlayAsync(report, closed) : null;
+        var asked = ticket && login is not null ? await login.ForPlayAsync(report, banner, closed) : null;
         closed.ThrowIfCancellationRequested();
         return new PlayStart(report, asked);
     }

@@ -210,6 +210,8 @@ public sealed partial class MainViewModel : ObservableObject
             }
 
             string start = await PreparePicturesAsync(current);
+            // Said to the server with the ticket, so a present shows under the banner only if it is there.
+            bool banner = bannerFolder is { } bc && await Task.Run(() => covers.BannerInPlace(bc));
 
             string? saves;
             string? written = ReadCommonDir();
@@ -231,7 +233,7 @@ public sealed partial class MainViewModel : ObservableObject
                 bool gameOpen = await Task.Run(() => SelfUpdate.IsGameRunning(current.Path));
                 try
                 {
-                    ticket = await BeforeStartAsync(root.Folder, gameOpen, root.Unwritten);
+                    ticket = await BeforeStartAsync(root.Folder, gameOpen, root.Unwritten, banner);
                 }
                 catch (OperationCanceledException)
                 {
@@ -323,8 +325,12 @@ public sealed partial class MainViewModel : ObservableObject
     const string NoPicturesLauncherFolder =
         "The client can't be updated: your Windows user name has letters the game can't read.";
 
+    // The working folder the covers were updated in this Play, or null.
+    string? bannerFolder;
+
     async Task<string> PreparePicturesAsync(GameFolder current)
     {
+        bannerFolder = null;
         string start;
         NoPictures? reason;
         try
@@ -355,6 +361,7 @@ public sealed partial class MainViewModel : ObservableObject
         var fetchingTitles = titles.FetchAsync();
         var outcome = await pictures.UpdateAsync(bc, progress);
         outcome = PictureUpdater.Worse(outcome, await covers.UpdateAsync(bc, progress));
+        bannerFolder = bc;
         done = true;
         PicturesMeter = null;
         PicturesText = outcome switch
