@@ -53,24 +53,40 @@ public sealed class GameArchive : IDisposable
         return Unwrap(bytes);
     }
 
-    public static byte[]? Read(IEnumerable<string> archives, string name)
+    public static byte[]? Read(IEnumerable<string> archives, string name) => Read(archives, [name]).GetValueOrDefault(name);
+
+    public static Dictionary<string, byte[]> Read(IEnumerable<string> archives, IReadOnlyCollection<string> names)
     {
+        var found = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in archives)
         {
+            var missing = names.Where(name => !found.ContainsKey(name)).ToList();
+            if (missing.Count == 0)
+                break;
             if (!File.Exists(path))
                 continue;
             try
             {
                 using var archive = Open(path);
-                if (archive.Read(name) is { } bytes)
-                    return bytes;
+                foreach (string name in missing)
+                {
+                    try
+                    {
+                        if (archive.Read(name) is { } bytes)
+                            found[name] = bytes;
+                    }
+                    catch (Exception e) when (e is IOException or InvalidDataException)
+                    {
+                        // Try the next one, like the client.
+                    }
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                // Try the next one, like the client.
+                // Nothing to read in this one.
             }
         }
-        return null;
+        return found;
     }
 
     public static List<string> InFolder(string folder)

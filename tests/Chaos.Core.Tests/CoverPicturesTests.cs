@@ -151,7 +151,7 @@ public sealed class CoverPicturesTests : IDisposable
     Dictionary<string, byte[]> PutOthers()
     {
         var others = new Dictionary<string, byte[]>(Cards) { [TitleNames.FileName] = [1, 2, 3] };
-        foreach (var entry in CardNames.Entries)
+        foreach (var entry in CardTexts.Entries)
             others[entry.Replace('\\', '/')] = [4, 5, 6];
         foreach (var (path, content) in others)
             Put(path, content);

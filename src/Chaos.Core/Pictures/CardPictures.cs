@@ -36,6 +36,6 @@ public sealed class CardPictures(HttpClient http, Uri api, TimeProvider? clock =
 
     static HashSet<string> KeptFiles(string folder) =>
         new([Path.GetFullPath(Path.Combine(folder, TitleNames.FileName)),
-             .. CardNames.Entries.Select(entry => Path.GetFullPath(Path.Combine(folder, entry)))],
+             .. CardTexts.Entries.Select(entry => Path.GetFullPath(Path.Combine(folder, entry)))],
             StringComparer.OrdinalIgnoreCase);
 }

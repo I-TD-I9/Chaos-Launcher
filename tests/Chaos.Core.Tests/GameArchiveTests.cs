@@ -137,6 +137,20 @@ public sealed class GameArchiveTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public void ReadsSeveralEntries()
+    {
+        string first = Path("a.dat"), second = Path("b.dat");
+        // An entry that doesn't unpack gives way to the next archive's.
+        Write(first, Stored.Raw("one", [1]), new Stored("two", [0xFF], 9));
+        Write(second, Stored.Raw("one", [9]), Stored.Raw("two", [2]), Stored.Raw("three", [3]));
+        var found = GameArchive.Read([Path("none.dat"), first, second], ["one", "TWO", "three", "four"]);
+        Assert.Equal(["TWO", "one", "three"], found.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal([1], found["one"]);
+        Assert.Equal([2], found["TWO"]);
+        Assert.Equal([3], found["three"]);
+    }
+
+    [Fact]
     public void NoArchivesWithoutPatchTxt() => Assert.Empty(GameArchive.InFolder(folder));
 
     [Fact]

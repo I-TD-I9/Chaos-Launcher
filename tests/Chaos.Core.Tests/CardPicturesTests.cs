@@ -458,16 +458,16 @@ public sealed class CardPicturesTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task KeepsCardNames(bool pictures)
+    public async Task KeepsCardTexts(bool pictures)
     {
-        foreach (var entry in CardNames.Entries)
+        foreach (var entry in CardTexts.Entries)
             Put(entry, [1, 2, 3]);
         Put("data/card/bc9999.jpg", [1]);
         if (pictures)
             Serve(Pack);
         Assert.Equal(pictures ? PicturesOutcome.UpToDate : PicturesOutcome.None, await Update());
         var expected = pictures ? new Dictionary<string, byte[]>(Pack) : [];
-        foreach (var entry in CardNames.Entries)
+        foreach (var entry in CardTexts.Entries)
             expected[entry.Replace('\\', '/')] = [1, 2, 3];
         AssertSame(expected, ReadBc());
     }

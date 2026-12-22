@@ -43,8 +43,8 @@
   **Resolution** under **Settings**. The sizes with a star are the most optimal. Full screen uses your
   main monitor.
 - **Play** updates the client from the server first, so the first time can take a moment. On a slow
-  connection the rest comes the next time you play. The update brings the card pictures and the
-  pack covers.
+  connection the rest comes the next time you play. The update brings the card pictures, the pack
+  covers and the names and texts of the newest cards.
 - The launcher asks to update itself when a new version is out. You can also use **Check for
   updates** under **Settings**.
 - When the server offers it, your decks stay the same in the game, on the website and on your other
