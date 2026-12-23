@@ -6,18 +6,21 @@ namespace Chaos.Tests;
 static class TestImage
 {
     public const int PeOffset = 0x80;
-    public const int UpdaterRaw = 0x400;
-    public const int RegistryRaw = 0x3400;
-    public const int CodeRaw = 0x4400;
-    public const int DataRaw = 0x5400;
-    public const int DirectDrawRaw = 0x6400;
-    public const int ActivationRaw = 0x7400;
-    public const int TextRaw = 0x8400;
-    public const int ListsRaw = 0x9400;
-    public const int LobbyRaw = 0xE400;
-    public const int RegionRaw = 0x25400;
+    public const int UpdaterRaw = 0x600;
+    public const int RegistryRaw = 0x3600;
+    public const int CodeRaw = 0x4600;
+    public const int DataRaw = 0x5600;
+    public const int DirectDrawRaw = 0x6600;
+    public const int ActivationRaw = 0x7600;
+    public const int TextRaw = 0x8600;
+    public const int ListsRaw = 0x9600;
+    public const int LobbyRaw = 0xF600;
+    public const int RegionRaw = 0x26600;
     public const int LinksRaw = RegionRaw + RegionSize;
-    public const int ResourceRaw = LinksRaw + LinksSize;
+    public const int BoxesRaw = LinksRaw + LinksSize;
+    public const int PointerRaw = BoxesRaw + BoxesSize;
+    public const int RecordsRaw = PointerRaw + PointerSize;
+    public const int ResourceRaw = RecordsRaw + RecordsSize;
     public const int Length = ResourceRaw + 0x400;
     public const uint UpdaterRva = 0x14000;
     public const int UpdaterSize = 0x3000;
@@ -36,15 +39,22 @@ static class TestImage
     // From the gate version to the last web link.
     public const uint LinksRva = 0x310000;
     public const int LinksSize = 0xC000;
+    // The duel's boxes, the pointer, and the records with the chain prompt.
+    public const uint BoxesRva = 0x44000;
+    public const int BoxesSize = 0x5000;
+    public const uint PointerRva = 0x17F000;
+    public const int PointerSize = 0x1000;
+    public const uint RecordsRva = 0x1F5000;
+    public const int RecordsSize = 0x3000;
     public const uint ResourceRva = 0x794000;
     public const uint ResourceVirtualSize = 0x32E0;
 
     public const uint SectionAlignment = 0x1000;
     public const uint FileAlignment = 0x200;
-    public const uint SizeOfHeaders = 0x400;
+    public const uint SizeOfHeaders = 0x600;
     public const uint SizeOfImage = 0x798000;
     public const uint SizeOfCode = 0x9000;
-    public const int SectionCount = 15;
+    public const int SectionCount = 18;
 
     // Code sections holding the card list sites, in whole pages.
     static readonly (uint Rva, int Raw, int Size)[] ListSections =
@@ -52,7 +62,7 @@ static class TestImage
         (0x19E000, ListsRaw, 0x2000),
         (0x1DB000, ListsRaw + 0x2000, 0x1000),
         (0x1BC000, ListsRaw + 0x3000, 0x1000),
-        (0x1E5000, ListsRaw + 0x4000, 0x1000),
+        (0x1E4000, ListsRaw + 0x4000, 0x2000),
     ];
 
     public static readonly (uint Va, byte[] Bytes)[] ListSites =
@@ -91,6 +101,18 @@ static class TestImage
         (0x6783B7, [0x25, 0xFF, 0xFF, 0x00, 0x00]),
         (0x6776F6, [0xE8, 0xC5, 0xD9, 0xF8, 0xFF]),
         (0x6A33C7, [0x8A, 0x84, 0x29, 0xC0, 0x31, 0x00, 0x00, 0x83, 0xC0, 0x07]),
+        (0x5F7392, [0x83, 0xF8, 0x3B, 0x77, 0x0F]),
+        (0x5E4FE3, [0x8A, 0x0D, 0x26, 0x91, 0xB8, 0x00]),
+        (0x5DBC4B, [0x8A, 0x1D, 0x26, 0x91, 0xB8, 0x00]),
+        (0x5F5902, [0x8A, 0x1D, 0x26, 0x91, 0xB8, 0x00]),
+        (0x4443EB, [0x75, 0x31]),
+        (0x444F95, [0x75, 0x31]),
+        (0x445647, [0x75, 0x33]),
+        (0x445C21, [0x75, 0x33]),
+        (0x447092, [0x75, 0x33]),
+        (0x447AC2, [0x75, 0x33]),
+        (0x4489EF, [0x75, 0x33]),
+        (0x57FF20, [0x8B, 0x54, 0x24, 0x08, 0x8B, 0x44, 0x24, 0x04]),
         (0x7101E0, "Ver.060110.00"u8.ToArray()),
     ];
 
@@ -132,8 +154,11 @@ static class TestImage
 
     public static int SiteOffset(uint va)
     {
-        foreach (var (rva, raw, size) in new[] { (LobbyRva, LobbyRaw, LobbySize), (RegionRva, RegionRaw, RegionSize),
-                                                 (CodeRva, CodeRaw, 0x1000), (LinksRva, LinksRaw, LinksSize) })
+        (uint, int, int)[] sections = [(LobbyRva, LobbyRaw, LobbySize), (RegionRva, RegionRaw, RegionSize),
+                                       (CodeRva, CodeRaw, 0x1000), (LinksRva, LinksRaw, LinksSize),
+                                       (BoxesRva, BoxesRaw, BoxesSize), (PointerRva, PointerRaw, PointerSize),
+                                       (RecordsRva, RecordsRaw, RecordsSize), .. ListSections];
+        foreach (var (rva, raw, size) in sections)
             if (va - 0x400000 >= rva && va - 0x400000 < rva + size)
                 return raw + (int)(va - 0x400000 - rva);
         throw new ArgumentOutOfRangeException(nameof(va), $"no test section holds 0x{va:x}");
@@ -219,7 +244,10 @@ static class TestImage
         Section(data, table + 440, ".text6", LobbyRva, LobbySize, LobbyRaw, LobbySize);
         Section(data, table + 480, ".text7", RegionRva, RegionSize, RegionRaw, RegionSize);
         Section(data, table + 520, ".links", LinksRva, LinksSize, LinksRaw, LinksSize);
-        Section(data, table + 560, ".rsrc", ResourceRva, ResourceVirtualSize, ResourceRaw, 0x400);
+        Section(data, table + 560, ".boxes", BoxesRva, BoxesSize, BoxesRaw, BoxesSize);
+        Section(data, table + 600, ".mouse", PointerRva, PointerSize, PointerRaw, PointerSize);
+        Section(data, table + 640, ".duel", RecordsRva, RecordsSize, RecordsRaw, RecordsSize);
+        Section(data, table + 680, ".rsrc", ResourceRva, ResourceVirtualSize, ResourceRaw, 0x400);
 
         new byte[] { 0x75, 0x3D }.CopyTo(data, UpdaterOffset);
         new byte[] { 0x68, 0x02, 0x00, 0x00, 0x80 }.CopyTo(data, RegistryOffset);

@@ -42,6 +42,7 @@ public class ChaosSectionTests
         // Offsets within the section.
         (int At, byte[] Bytes)[] pieces =
         [
+            (0x400, ClientPatcher.OffersStub.ToArray()),
             (0x800, ClientPatcher.LockedLobbyStub.ToArray()),
             (0x890, ClientPatcher.ClosedNumberStub.ToArray()),
             (0x8B0, ClientPatcher.RegionEffectStub.ToArray()),
@@ -52,7 +53,7 @@ public class ChaosSectionTests
             (0xD80, ClientPatcher.LinkStub.ToArray()),
             (0xD10, ClientPatcher.CoverClampStub.ToArray()),
         ];
-        Assert.Equal([135, 28, 27, 101, 242, 28, 193, 74, 28], pieces.Select(piece => piece.Bytes.Length));
+        Assert.Equal([325, 135, 28, 27, 101, 242, 28, 193, 74, 28], pieces.Select(piece => piece.Bytes.Length));
         var written = new bool[contents.Length];
         foreach (var (at, bytes) in pieces)
         {
@@ -68,7 +69,8 @@ public class ChaosSectionTests
     public void ReservedRoomIsZero()
     {
         var contents = ClientPatcher.ChaosContents();
-        Assert.All(contents[..0x480], b => Assert.Equal(0, b));
+        Assert.All(contents[..0x400], b => Assert.Equal(0, b));
+        Assert.All(contents[0x545..0x800], b => Assert.Equal(0, b));
         Assert.All(contents[0xAF2..0xC00], b => Assert.Equal(0, b));
         Assert.All(contents[0x1000..], b => Assert.Equal(0, b));
         // Empty string for the closed plate number.
@@ -228,6 +230,6 @@ public class ChaosSectionTests
         Assert.Equal(PeImage.Checksum(patched.Bytes, patched.ChecksumOffset), patched.StoredChecksum);
         Assert.Equal(ClientPatcher.ChaosContents(), patched.Bytes[0x329000..]);
         Assert.Equal(0x484070u, image.GetSection(".data").VirtualSize);
-        Assert.Equal(0x484100u, patched.GetSection(".data").VirtualSize);
+        Assert.Equal(0x484120u, patched.GetSection(".data").VirtualSize);
     }
 }

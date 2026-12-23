@@ -10,6 +10,11 @@ public static partial class ClientPatcher
     internal const uint TitlesStateVa = 0xB93070;
     internal const int TitlesStateLength = 0x90;
 
+    // Memory of the added routines, at the end of .data.
+    internal const uint OwnDataVa = TitlesStateVa;
+    internal const uint OwnDataEnd = OffersStateVa + OffersStateLength;
+    const uint EarlierDataEnd = TitlesStateVa + TitlesStateLength;
+
     // Routines that read the launcher's own title names.
     internal static ReadOnlySpan<byte> OwnTitlesStub =>
     [
@@ -96,25 +101,24 @@ public static partial class ClientPatcher
     internal static void NameOwnTitles(PeImage image)
     {
         RequireInChaos(image, OwnTitleNameVa, OwnTitlesStub, "title routines");
-        EnsureInData(image, TitlesStateVa, TitlesStateLength);
+        EnsureOwnData(image);
         PatchSites(image, OwnTitleSites);
     }
 
-    static void EnsureInData(PeImage image, uint va, int length)
+    static void EnsureOwnData(PeImage image)
     {
         var data = image.GetSection(".data");
         ulong start = (ulong)image.ImageBase + data.VirtualAddress;
-        ulong end = (ulong)va + (uint)length;
         ulong next = image.Sections.Where(s => s.VirtualAddress > data.VirtualAddress)
                           .Select(s => (ulong)image.ImageBase + s.VirtualAddress)
                           .DefaultIfEmpty(ulong.MaxValue).Min();
-        if (va < start + data.RawSize || end > next)
-            throw new PatchException($"{length} bytes at 0x{va:x} are not after .data");
+        if (OwnDataVa < start + data.RawSize || OwnDataEnd > next)
+            throw new PatchException($"no room at 0x{OwnDataVa:x} after .data");
         ulong reach = start + data.VirtualSize;
-        if (reach == end)
+        if (reach == OwnDataEnd)
             return;
-        if (reach > va)
-            throw new PatchException($".data already reaches 0x{reach:x}, past 0x{va:x}");
-        image.SetVirtualSize(".data", (uint)(end - start));
+        if (reach > OwnDataVa && reach != EarlierDataEnd)
+            throw new PatchException($".data already reaches 0x{reach:x}, past 0x{OwnDataVa:x}");
+        image.SetVirtualSize(".data", (uint)(OwnDataEnd - start));
     }
 }

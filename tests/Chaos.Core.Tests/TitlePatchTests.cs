@@ -127,7 +127,7 @@ public class TitlePatchTests
             Assert.Equal(site.Patched, patched.AsSpan(TestImage.SiteOffset(site.Va), site.Patched.Length).ToArray());
         Assert.Equal(RoutineBytes, patched.AsSpan(TestImage.ChaosOffset(Name), RoutineBytes.Length).ToArray());
         var image = new PeImage(patched);
-        Assert.Equal(0xB93100u, image.ImageBase + TestImage.DataRva + image.GetSection(".data").VirtualSize);
+        Assert.Equal(ClientPatcher.OwnDataEnd, image.ImageBase + TestImage.DataRva + image.GetSection(".data").VirtualSize);
         // Raw size unchanged.
         Assert.Equal(0x1000u, image.GetSection(".data").RawSize);
     }
@@ -196,7 +196,7 @@ public class TitlePatchTests
         var data = TestImage.Build();
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(TestImage.DataVirtualSizeOffset), size);
         var patched = new PeImage(ClientPatcher.Patch(data, ServerEndpoints.Public));
-        Assert.Equal(TestImage.DataVirtualSize + 0x90, patched.GetSection(".data").VirtualSize);
+        Assert.Equal(TestImage.DataVirtualSize + 0xB0, patched.GetSection(".data").VirtualSize);
     }
 
     [RetailClientFact]
@@ -216,7 +216,7 @@ public class TitlePatchTests
         foreach (var site in ClientPatcher.OwnTitleSites)
             Assert.Equal(site.Patched, patched.Read(site.Va, site.Patched.Length).ToArray());
         Assert.Equal(RoutineBytes, patched.Read(Name, RoutineBytes.Length).ToArray());
-        Assert.Equal(0x484100u, patched.GetSection(".data").VirtualSize);
+        Assert.Equal(0x484120u, patched.GetSection(".data").VirtualSize);
         Assert.Equal(retail.SizeOfImage + 0x4000, patched.SizeOfImage);
     }
 }
