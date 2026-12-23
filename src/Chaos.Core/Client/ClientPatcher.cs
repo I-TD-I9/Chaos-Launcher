@@ -67,6 +67,7 @@ public static partial class ClientPatcher
         CarryLinkTicket(image);
         ClampPackCovers(image);
         HoldOffers(image);
+        SnapPointer(image);
         SetGateVersion(image);
         // Retail leaves it at zero.
         image.UpdateChecksum();

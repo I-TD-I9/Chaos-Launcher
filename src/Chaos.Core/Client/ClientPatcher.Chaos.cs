@@ -44,6 +44,7 @@ public static partial class ClientPatcher
         ClosedPlateStub.CopyTo(contents.AsSpan((int)(ClosedPlateVa - ChaosVa)));
         LinkStub.CopyTo(contents.AsSpan((int)(LinkStubVa - ChaosVa)));
         CoverClampStub.CopyTo(contents.AsSpan((int)(CoverClampVa - ChaosVa)));
+        PointerGuardStub.CopyTo(contents.AsSpan((int)(PointerGuardVa - ChaosVa)));
         return contents;
     }
 
