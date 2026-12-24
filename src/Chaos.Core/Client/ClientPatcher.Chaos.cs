@@ -38,6 +38,8 @@ public static partial class ClientPatcher
         PickStub.CopyTo(contents.AsSpan((int)(PickVa - ChaosVa)));
         AddedStub.CopyTo(contents.AsSpan((int)(AddedVa - ChaosVa)));
         ListedStub.CopyTo(contents.AsSpan((int)(ListedVa - ChaosVa)));
+        LastCardStub.CopyTo(contents.AsSpan((int)(LastCardVa - ChaosVa)));
+        SummonPickStub.CopyTo(contents.AsSpan((int)(SummonPickVa - ChaosVa)));
         LockedLobbyStub.CopyTo(contents.AsSpan((int)(LockedLobbyVa - ChaosVa)));
         ClosedNumberStub.CopyTo(contents.AsSpan((int)(ClosedNumberVa - ChaosVa)));
         RegionEffectStub.CopyTo(contents.AsSpan((int)(RegionEffectVa - ChaosVa)));
