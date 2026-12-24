@@ -37,7 +37,8 @@ public class ClientPatcherTests
         static bool In(int i, int start, int count) => i >= start && i < start + count;
         var listSites = TestImage.ListSites.Select(site => (Start: TestImage.ListOffset(site.Va), Count: site.Bytes.Length)).ToArray();
         var chaosSites = TestImage.ChaosSites.Select(site => (Start: TestImage.SiteOffset(site.Va), Count: site.Bytes.Length))
-            .Concat(TestImage.WebLinks.Select(link => (Start: TestImage.SiteOffset(link.Va), Count: link.Url.Length + 1))).ToArray();
+            .Concat(TestImage.WebLinks.Select(link => (Start: TestImage.SiteOffset(link.Va), Count: link.Url.Length + 1)))
+            .Concat(ClientPatcher.SlotSites.Select(site => (Start: TestImage.SiteOffset(site.Va), Count: site.Original.Length))).ToArray();
         int optional = TestImage.OptionalHeader;
         Assert.Equal(retail.Length + TestImage.ChaosLength, patched.Length);
         for (int i = 0; i < retail.Length; i++)
@@ -312,7 +313,7 @@ public class ClientPatcherTests
         Assert.Equal(3_313_664, retail.Length);
         Assert.Equal(3_330_048, patched.Length);
         // Changed bytes, with .chaos compared to zeros.
-        Assert.Equal(3158, patched.Where((b, i) => b != (i < retail.Length ? retail[i] : 0)).Count());
+        Assert.Equal(3722, patched.Where((b, i) => b != (i < retail.Length ? retail[i] : 0)).Count());
         Assert.Equal(patched, ClientPatcher.Patch(patched, ServerEndpoints.Public));
     }
 

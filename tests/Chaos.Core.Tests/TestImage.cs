@@ -1,28 +1,32 @@
 using System.Buffers.Binary;
 using System.Text;
+using Chaos.Client;
 
 namespace Chaos.Tests;
 
 static class TestImage
 {
     public const int PeOffset = 0x80;
-    public const int UpdaterRaw = 0x600;
-    public const int RegistryRaw = 0x3600;
-    public const int CodeRaw = 0x4600;
-    public const int DataRaw = 0x5600;
-    public const int DirectDrawRaw = 0x6600;
-    public const int ActivationRaw = 0x7600;
-    public const int TextRaw = 0x8600;
-    public const int ListsRaw = 0x9600;
-    public const int LobbyRaw = 0xF600;
-    public const int RegionRaw = 0x26600;
+    public const int UpdaterRaw = 0x800;
+    public const int RegistryRaw = 0x3800;
+    public const int CodeRaw = 0x4800;
+    public const int DataRaw = 0x5800;
+    public const int DirectDrawRaw = 0x6800;
+    public const int ActivationRaw = 0x7800;
+    public const int TextRaw = 0x8800;
+    public const int ListsRaw = 0x9800;
+    public const int LobbyRaw = 0xF800;
+    public const int RegionRaw = 0x26800;
     public const int LinksRaw = RegionRaw + RegionSize;
     public const int BoxesRaw = LinksRaw + LinksSize;
     public const int PointerRaw = BoxesRaw + BoxesSize;
     public const int RecordsRaw = PointerRaw + PointerSize;
     public const int PicksRaw = RecordsRaw + RecordsSize;
     public const int LinesRaw = PicksRaw + PicksSize;
-    public const int ResourceRaw = LinesRaw + LinesSize;
+    public const int SummonRaw = LinesRaw + LinesSize;
+    public const int PlacesRaw = SummonRaw + SummonSize;
+    public const int SlotsRaw = PlacesRaw + PlacesSize;
+    public const int ResourceRaw = SlotsRaw + SlotsSize;
     public const int Length = ResourceRaw + 0x400;
     public const uint UpdaterRva = 0x14000;
     public const int UpdaterSize = 0x3000;
@@ -54,15 +58,21 @@ static class TestImage
     // The lines of a card's text.
     public const uint LinesRva = 0x67000;
     public const int LinesSize = 0x1000;
+    // The pick of a summon from the hand.
+    public const uint SummonRva = 0x1CC000;
+    public const int SummonSize = 0x1000;
+    // The picks on the field alone.
+    public const uint PlacesRva = 0x1DA000;
+    public const int PlacesSize = 0x1000;
     public const uint ResourceRva = 0x794000;
     public const uint ResourceVirtualSize = 0x32E0;
 
     public const uint SectionAlignment = 0x1000;
     public const uint FileAlignment = 0x200;
-    public const uint SizeOfHeaders = 0x600;
+    public const uint SizeOfHeaders = 0x800;
     public const uint SizeOfImage = 0x798000;
     public const uint SizeOfCode = 0x9000;
-    public const int SectionCount = 20;
+    public const int SectionCount = 39;
 
     // Code sections holding the card list sites, in whole pages.
     static readonly (uint Rva, int Raw, int Size)[] ListSections =
@@ -72,6 +82,19 @@ static class TestImage
         (0x1BC000, ListsRaw + 0x3000, 0x1000),
         (0x1E4000, ListsRaw + 0x4000, 0x2000),
     ];
+
+    // Code sections holding the card slot sites, in whole pages.
+    static readonly (uint Rva, int Size)[] SlotPages =
+    [
+        (0x2000, 0x1000), (0x4C000, 0x1000), (0x51000, 0x1000), (0x77000, 0x6000), (0x85000, 0x1000), (0x93000, 0x1000),
+        (0x9E000, 0x1000), (0x1F4000, 0x1000), (0x1FB000, 0x4000), (0x23D000, 0x2000), (0x27D000, 0x1000), (0x282000, 0x3000),
+        (0x295000, 0x1000), (0x29C000, 0x2000), (0x2AC000, 0x1000), (0x2B9000, 0x1000), (0x2BE000, 0x1000),
+    ];
+
+    public const int SlotsSize = 0x1D000;
+
+    static readonly (uint Rva, int Raw, int Size)[] SlotSections =
+        [.. SlotPages.Select((page, i) => (page.Rva, SlotsRaw + SlotPages.Take(i).Sum(before => before.Size), page.Size))];
 
     public static readonly (uint Va, byte[] Bytes)[] ListSites =
     [
@@ -115,6 +138,13 @@ static class TestImage
         (0x5F5902, [0x8A, 0x1D, 0x26, 0x91, 0xB8, 0x00]),
         (0x5EAB20, [0xE8, 0xDB, 0x3D, 0xE3, 0xFF]),
         (0x43F80E, [0x0F, 0x8E, 0x3F, 0x01, 0x00, 0x00]),
+        (0x5CC132, [0x8B, 0x0D, 0x04, 0x5B, 0xB8, 0x00]),
+        (0x5CC15B, [0x66, 0x85, 0xC0, 0x66, 0xA3, 0x28, 0x91, 0xB8, 0x00]),
+        (0x5DBBFC, [0x8B, 0x35, 0x08, 0x5B, 0xB8, 0x00]),
+        (0x5F58B2, [0x8B, 0x35, 0x08, 0x5B, 0xB8, 0x00]),
+        (0x5DA9EC, [0x68, 0x00, 0x00, 0xFF, 0x00]),
+        (0x5DA80D, [0x68, 0xFF, 0x00, 0xFF, 0x00]),
+        (0x5DA8D2, [0x68, 0xFF, 0x00, 0xFF, 0x00]),
         (0x46714B, Convert.FromHexString("8B872003000033ED3BC589742438896C2440741F8B97940000008B4C245C89AF2003"
             + "00008D4C0AFC8B5424140FAFC8894C2420")),
         (0x467190, [0x8B, 0x97, 0x94, 0x00, 0x00, 0x00]),
@@ -171,7 +201,8 @@ static class TestImage
                                        (CodeRva, CodeRaw, 0x1000), (LinksRva, LinksRaw, LinksSize),
                                        (BoxesRva, BoxesRaw, BoxesSize), (PointerRva, PointerRaw, PointerSize),
                                        (RecordsRva, RecordsRaw, RecordsSize), (PicksRva, PicksRaw, PicksSize),
-                                       (LinesRva, LinesRaw, LinesSize), .. ListSections];
+                                       (LinesRva, LinesRaw, LinesSize), (SummonRva, SummonRaw, SummonSize),
+                                       (PlacesRva, PlacesRaw, PlacesSize), .. ListSections, .. SlotSections];
         foreach (var (rva, raw, size) in sections)
             if (va - 0x400000 >= rva && va - 0x400000 < rva + size)
                 return raw + (int)(va - 0x400000 - rva);
@@ -263,7 +294,14 @@ static class TestImage
         Section(data, table + 640, ".duel", RecordsRva, RecordsSize, RecordsRaw, RecordsSize);
         Section(data, table + 680, ".picks", PicksRva, PicksSize, PicksRaw, PicksSize);
         Section(data, table + 720, ".lines", LinesRva, LinesSize, LinesRaw, LinesSize);
-        Section(data, table + 760, ".rsrc", ResourceRva, ResourceVirtualSize, ResourceRaw, 0x400);
+        Section(data, table + 760, ".summon", SummonRva, SummonSize, SummonRaw, SummonSize);
+        Section(data, table + 800, ".places", PlacesRva, PlacesSize, PlacesRaw, PlacesSize);
+        for (int i = 0; i < SlotSections.Length; i++)
+        {
+            var (rva, raw, size) = SlotSections[i];
+            Section(data, table + 840 + i * 40, $".slots{i}", rva, (uint)size, raw, size);
+        }
+        Section(data, table + 1520, ".rsrc", ResourceRva, ResourceVirtualSize, ResourceRaw, 0x400);
 
         new byte[] { 0x75, 0x3D }.CopyTo(data, UpdaterOffset);
         new byte[] { 0x68, 0x02, 0x00, 0x00, 0x80 }.CopyTo(data, RegistryOffset);
@@ -278,6 +316,8 @@ static class TestImage
             bytes.CopyTo(data, ListOffset(va));
         foreach (var (va, bytes) in ChaosSites)
             bytes.CopyTo(data, SiteOffset(va));
+        foreach (var site in ClientPatcher.SlotSites)
+            site.Original.CopyTo(data, SiteOffset(site.Va));
         foreach (var (va, url) in WebLinks)
             Encoding.ASCII.GetBytes(url).CopyTo(data, SiteOffset(va));
         Encoding.ASCII.GetBytes("index.html").CopyTo(data, SiteOffset(IndexPageVa));

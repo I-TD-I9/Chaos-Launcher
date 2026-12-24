@@ -287,7 +287,7 @@ public class CardListPatchTests
             (BinaryPrimitives.ReadInt32LittleEndian(retail.AsSpan(0x3C)) + 24 + 4, 4),
             (BinaryPrimitives.ReadInt32LittleEndian(retail.AsSpan(0x3C)) + 24 + 56, 4),
         };
-        foreach (var (place, bytes) in TestImage.ListSites.Concat(TestImage.ChaosSites))
+        foreach (var (place, bytes) in TestImage.ListSites.Concat(TestImage.ChaosSites).Concat(ClientPatcher.SlotSites.Select(site => (site.Va, site.Original))))
             allowed.Add((original.Offset(place, bytes.Length), bytes.Length));
         foreach (var (place, url) in TestImage.WebLinks)
             allowed.Add((original.Offset(place, url.Length + 1), url.Length + 1));

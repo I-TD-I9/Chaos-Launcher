@@ -64,12 +64,15 @@ public static class CardTexts
             if (Linked(folder))
                 return CardTextsOutcome.Unwritable;
             var rows = LauncherFiles.ReadShared(Path.Combine(folder, FileName)) is { } file && Parse(file) is { } read ? read : Names;
-            var own = Archives(gameFolder) is { } archives ? GameArchive.Read(archives, [NumberEntry, .. Entries]) : [];
-            foreach (var language in Languages)
+            var own = Archives(gameFolder) is { } archives ? GameArchive.Read(archives, [.. Entries.Union(CardSlots.Entries)]) : [];
+            var built = Languages.ToDictionary(language => language, language => Build(language, rows, own));
+            var cards = LauncherFiles.ReadShared(Path.Combine(folder, CardSlots.FileName)) is { } list ? CardSlots.Parse(list) : [];
+            var slots = CardSlots.Build(cards, own, built);
+            foreach (var language in CardSlots.Languages)
             {
                 try
                 {
-                    var tables = Build(language, rows, own);
+                    var tables = slots?.Languages[language] ?? built.GetValueOrDefault(language, Tables.None);
                     Place(folder, language, tables);
                     if (tables != Tables.None && outcome == CardTextsOutcome.None)
                         outcome = CardTextsOutcome.Written;
@@ -79,6 +82,7 @@ public static class CardTexts
                     outcome = CardTextsOutcome.Unwritable;
                 }
             }
+            CardSlots.Place(folder, outcome == CardTextsOutcome.Unwritable ? null : slots);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -124,8 +128,7 @@ public static class CardTexts
     {
         byte[]? Own(string table) => own.GetValueOrDefault(Entry(table, language));
 
-        if (own.GetValueOrDefault(NumberEntry) is not { Length: Records * 2 } numbers
-            || BinaryPrimitives.ReadUInt16LittleEndian(numbers.AsSpan(Slot * 2)) != Number)
+        if (!Supported(own))
             return Tables.None;
         var named = rows.Where(row => row.Language == language && row.Name.Length > 0).ToList();
         var ranked = named.Where(row => row.Rank is not null).ToList();
@@ -139,6 +142,10 @@ public static class CardTexts
             return Tables.None;
         return names is null && texts is null ? Tables.None : new Tables(names, order, texts, index);
     }
+
+    internal static bool Supported(IReadOnlyDictionary<string, byte[]> own) =>
+        own.GetValueOrDefault(NumberEntry) is { Length: Records * 2 } numbers
+        && BinaryPrimitives.ReadUInt16LittleEndian(numbers.AsSpan(Slot * 2)) == Number;
 
     // Fills empty records only.
     static byte[]? FillNames(byte[]? names, List<Row> rows)
@@ -223,7 +230,7 @@ public static class CardTexts
         Put(At("Sort"), tables.Order);
     }
 
-    static void Put(string path, byte[]? bytes)
+    internal static void Put(string path, byte[]? bytes)
     {
         if (bytes is not null)
         {

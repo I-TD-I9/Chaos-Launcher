@@ -51,6 +51,7 @@ public static partial class ClientPatcher
         CoverClampStub.CopyTo(contents.AsSpan((int)(CoverClampVa - ChaosVa)));
         PointerGuardStub.CopyTo(contents.AsSpan((int)(PointerGuardVa - ChaosVa)));
         BulletStub.CopyTo(contents.AsSpan((int)(BulletVa - ChaosVa)));
+        SlotsStub.CopyTo(contents.AsSpan((int)(SlotsVa - ChaosVa)));
         return contents;
     }
 
@@ -67,7 +68,13 @@ public static partial class ClientPatcher
             throw new PatchException($"{what} not found at 0x{va:x}");
     }
 
-    internal sealed record SitePatch(string Name, uint Va, byte[] Original, byte[] Patched);
+    internal sealed record SitePatch(string Name, uint Va, byte[] Original, byte[] Patched)
+    {
+        public SitePatch(string name, uint va, string original, string patched)
+            : this(name, va, Convert.FromHexString(original), Convert.FromHexString(patched))
+        {
+        }
+    }
 
     static void PatchSites(PeImage image, IReadOnlyList<SitePatch> sites)
     {
