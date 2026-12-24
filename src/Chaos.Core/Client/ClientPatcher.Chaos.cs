@@ -35,6 +35,7 @@ public static partial class ClientPatcher
     {
         var contents = new byte[ChaosSize];
         OffersStub.CopyTo(contents.AsSpan((int)(OffersTakeVa - ChaosVa)));
+        PickStub.CopyTo(contents.AsSpan((int)(PickVa - ChaosVa)));
         LockedLobbyStub.CopyTo(contents.AsSpan((int)(LockedLobbyVa - ChaosVa)));
         ClosedNumberStub.CopyTo(contents.AsSpan((int)(ClosedNumberVa - ChaosVa)));
         RegionEffectStub.CopyTo(contents.AsSpan((int)(RegionEffectVa - ChaosVa)));

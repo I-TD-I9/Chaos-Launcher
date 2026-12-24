@@ -21,7 +21,13 @@ public class OffersPatchTests
         + "00 E8 0A 00 00 00 75 03 83 E0 F7 5A 59 C2 04 00 50 51 89 C8 C1 E8 03 0F B6 04 02 83 E1 07 D3 E8 "
         + "A8 01 59 58 C3");
 
+    static readonly byte[] PickBytes = Hex(
+        "F6 05 02 31 B9 00 08 74 44 51 52 8B 0D 0C 5B B8 00 8B 15 08 5B B8 00 83 FA 0B 77 2F 72 10 83 F9 "
+        + "20 73 28 F6 05 04 5B B8 00 01 75 1F EB 11 01 D1 F6 05 04 5B B8 00 01 74 03 83 C1 10 83 C1 20 BA "
+        + "04 31 B9 00 E8 87 FF FF FF 75 07 5A 59 E9 4E 63 88 FF 5A 59 58 31 C0 C3");
+
     const uint Stub = 0xB98400;
+    const uint Pick = 0xB98560;
 
     // Address, original bytes, patched bytes, where it goes.
     static readonly (uint Va, byte[] Original, byte[] Patched, uint Target)[] Sites =
@@ -30,6 +36,7 @@ public class OffersPatchTests
         (0x5E4FE3, Hex("8A 0D 26 91 B8 00"), Hex("E8 5E 34 5B 00 90"), 0xB98446),
         (0x5DBC4B, Hex("8A 1D 26 91 B8 00"), Hex("E8 04 C8 5B 00 90"), 0xB98454),
         (0x5F5902, Hex("8A 1D 26 91 B8 00"), Hex("E8 51 2B 5A 00 90"), 0xB98458),
+        (0x5EAB20, Hex("E8 DB 3D E3 FF"), Hex("E8 3B DA 5A 00"), 0xB98560),
     ];
 
     // Branches, decoded from the listing: address, length, target.
@@ -46,6 +53,13 @@ public class OffersPatchTests
         (0xB98526, 2, 0xB9852B),
     ];
 
+    static readonly (uint Address, int Length, uint Target)[] PickBranches =
+    [
+        (0xB98567, 2, 0xB985AD), (0xB9857A, 2, 0xB985AB), (0xB9857C, 2, 0xB9858E), (0xB98581, 2, 0xB985AB),
+        (0xB9858A, 2, 0xB985AB), (0xB9858C, 2, 0xB9859F), (0xB98597, 2, 0xB9859C), (0xB985A4, 5, 0xB98530),
+        (0xB985A9, 2, 0xB985B2), (0xB985AD, 5, 0x41E900),
+    ];
+
     static byte[] PatchedImage() => ClientPatcher.Patch(TestImage.Build(), ServerEndpoints.Public);
 
     [Fact]
@@ -54,26 +68,32 @@ public class OffersPatchTests
         Assert.Equal(325, StubBytes.Length);
         Assert.Equal(Convert.ToHexStringLower(StubBytes), Convert.ToHexStringLower(ClientPatcher.OffersStub));
         Assert.Equal(Stub, ClientPatcher.OffersTakeVa);
+        Assert.Equal(88, PickBytes.Length);
+        Assert.Equal(Convert.ToHexStringLower(PickBytes), Convert.ToHexStringLower(ClientPatcher.PickStub));
+        Assert.Equal(Pick, ClientPatcher.PickVa);
         // Between the start of .chaos and the lobbies.
-        Assert.True(Stub + (uint)StubBytes.Length <= ClientPatcher.LockedLobbyVa);
+        Assert.True(Stub + (uint)StubBytes.Length <= Pick);
+        Assert.True(Pick + (uint)PickBytes.Length <= ClientPatcher.LockedLobbyVa);
     }
 
     [Fact]
     public void BranchesMatchListing()
     {
-        foreach (var (address, length, target) in Branches)
-        {
-            int at = (int)(address - Stub);
-            int relative = length == 2 ? (sbyte)StubBytes[at + 1]
-                                       : BinaryPrimitives.ReadInt32LittleEndian(StubBytes.AsSpan(at + length - 4));
-            Assert.Equal(target, (uint)(address + (uint)length + relative));
-        }
+        foreach (var (start, code, branches) in new[] { (Stub, StubBytes, Branches), (Pick, PickBytes, PickBranches) })
+            foreach (var (address, length, target) in branches)
+            {
+                int at = (int)(address - start);
+                int relative = length == 2 ? (sbyte)code[at + 1]
+                                           : BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(at + length - 4));
+                Assert.Equal(target, (uint)(address + (uint)length + relative));
+            }
     }
 
     [Fact]
     public void SitesReachTheirEntries()
     {
-        uint[] entries = [ClientPatcher.OffersTakeVa, ClientPatcher.OffersMenusVa, ClientPatcher.OffersWindowVa, ClientPatcher.OffersPromptVa];
+        uint[] entries = [ClientPatcher.OffersTakeVa, ClientPatcher.OffersMenusVa, ClientPatcher.OffersWindowVa, ClientPatcher.OffersPromptVa,
+                          ClientPatcher.PickVa];
         Assert.Equal(entries, Sites.Select(s => s.Target));
         Assert.Equal(Sites.Length, ClientPatcher.OffersSites.Length);
         foreach (var ((va, original, bytes, target), site) in Sites.Zip(ClientPatcher.OffersSites))
@@ -81,7 +101,7 @@ public class OffersPatchTests
             Assert.Equal((va, original.Length), (site.Va, site.Patched.Length));
             Assert.Equal(original, site.Original);
             Assert.Equal(bytes, site.Patched);
-            // A jump into the records, a call from each of the labels.
+            // A jump into the records, a call from each of the labels and from the picks.
             Assert.Equal(va == 0x5F7392 ? 0xE9 : 0xE8, bytes[0]);
             Assert.Equal(target, (uint)(va + 5 + BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(1))));
             Assert.All(bytes[5..], b => Assert.Equal(0x90, b));
@@ -124,6 +144,17 @@ public class OffersPatchTests
                          patched.AsSpan(TestImage.SiteOffset(va) + bytes.Length, 8).ToArray());
         }
         Assert.Equal(StubBytes, patched.AsSpan(TestImage.ChaosOffset(Stub), StubBytes.Length).ToArray());
+        Assert.Equal(PickBytes, patched.AsSpan(TestImage.ChaosOffset(Pick), PickBytes.Length).ToArray());
+    }
+
+    [Fact]
+    public void AddsThePicksToAnEarlierClient()
+    {
+        // As 0.12.0 left it.
+        var earlier = new PeImage(PatchedImage());
+        earlier.Write(0x5EAB20, Sites[4].Original);
+        earlier.Write(Pick, new byte[PickBytes.Length]);
+        Assert.Equal(PatchedImage(), ClientPatcher.Patch(earlier.Bytes, ServerEndpoints.Public));
     }
 
     [Fact]
@@ -158,6 +189,10 @@ public class OffersPatchTests
             foreach (var (va, original, _, _) in Sites)
                 Assert.Equal(original, image.Read(va, original.Length).ToArray());
         }
+        var pick = new PeImage(TestImage.Build());
+        ClientPatcher.BuildChaosSection(pick);
+        pick.Write(Pick + 40, [(byte)(PickBytes[40] ^ 0x01)]);
+        Assert.Throws<PatchException>(() => ClientPatcher.HoldOffers(pick));
     }
 
     [RetailClientFact]
@@ -171,6 +206,7 @@ public class OffersPatchTests
             Assert.Equal(bytes, patched.Read(va, bytes.Length).ToArray());
         }
         Assert.Equal(StubBytes, patched.Read(Stub, StubBytes.Length).ToArray());
+        Assert.Equal(PickBytes, patched.Read(Pick, PickBytes.Length).ToArray());
         // The labels are worked out right before each read.
         foreach (var (call, target) in new[] { (0x5E4FDEu, 0x5E5030u), (0x5DBC46u, 0x5DAFE0u), (0x5F58FDu, 0x5F5680u) })
         {

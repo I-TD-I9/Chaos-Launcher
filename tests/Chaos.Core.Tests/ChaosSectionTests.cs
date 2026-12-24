@@ -43,6 +43,7 @@ public class ChaosSectionTests
         (int At, byte[] Bytes)[] pieces =
         [
             (0x400, ClientPatcher.OffersStub.ToArray()),
+            (0x560, ClientPatcher.PickStub.ToArray()),
             (0x800, ClientPatcher.LockedLobbyStub.ToArray()),
             (0x890, ClientPatcher.ClosedNumberStub.ToArray()),
             (0x8B0, ClientPatcher.RegionEffectStub.ToArray()),
@@ -54,7 +55,7 @@ public class ChaosSectionTests
             (0xD10, ClientPatcher.CoverClampStub.ToArray()),
             (0xE00, ClientPatcher.PointerGuardStub.ToArray()),
         ];
-        Assert.Equal([325, 135, 28, 27, 101, 242, 28, 193, 74, 28, 109], pieces.Select(piece => piece.Bytes.Length));
+        Assert.Equal([325, 88, 135, 28, 27, 101, 242, 28, 193, 74, 28, 109], pieces.Select(piece => piece.Bytes.Length));
         var written = new bool[contents.Length];
         foreach (var (at, bytes) in pieces)
         {
@@ -71,7 +72,8 @@ public class ChaosSectionTests
     {
         var contents = ClientPatcher.ChaosContents();
         Assert.All(contents[..0x400], b => Assert.Equal(0, b));
-        Assert.All(contents[0x545..0x800], b => Assert.Equal(0, b));
+        Assert.All(contents[0x545..0x560], b => Assert.Equal(0, b));
+        Assert.All(contents[0x5B8..0x800], b => Assert.Equal(0, b));
         Assert.All(contents[0xAF2..0xC00], b => Assert.Equal(0, b));
         Assert.All(contents[0xE6D..0x1000], b => Assert.Equal(0, b));
         Assert.All(contents[0x1000..], b => Assert.Equal(0, b));
