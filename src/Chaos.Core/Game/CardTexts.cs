@@ -198,7 +198,7 @@ public static class CardTexts
         {
             var offset = offsets.AsSpan(row.Slot * 4, 4);
             uint at = BinaryPrimitives.ReadUInt32LittleEndian(offset);
-            if (at >= texts.Length || texts[at] != 0)
+            if (at >= texts.Length)
                 return (null, null);
             BinaryPrimitives.WriteUInt32LittleEndian(offset, (uint)added.Length);
             added.Write(Encoding.Latin1.GetBytes(row.Text));

@@ -297,6 +297,20 @@ public sealed class CardTextsTests(ITestOutputHelper output) : IDisposable
         Assert.Same(CardTexts.Tables.None, CardTexts.Build("GER", rows, own));
     }
 
+    [Fact]
+    public void TakesThePlaceOfAText()
+    {
+        const string list = "One of these:<BR>\u0095 First.<BR>\u0095 Second.";
+        var rows = CardTexts.Parse(Bytes($"cardtexts\t1\nENG\t7\t\t\t{list}\nENG\t50\t\t\tA text.\n"))!;
+        var built = CardTexts.Build("ENG", rows, Tables());
+        var (texts, index) = Texts();
+        var added = new Dictionary<int, string> { [7] = list, [50] = "A text." };
+        for (int slot = 0; slot < CardTexts.Records; slot++)
+            Assert.Equal(added.GetValueOrDefault(slot, TextLikeClient(texts, index, slot)), TextLikeClient(built.Texts!, built.Index!, slot));
+        Assert.Null(built.Names);
+        Assert.Null(built.Order);
+    }
+
     [Theory]
     [InlineData("Name", "short")]
     [InlineData("Name", "long")]
@@ -316,7 +330,6 @@ public sealed class CardTextsTests(ITestOutputHelper output) : IDisposable
     [InlineData("Desc", "gone")]
     [InlineData("Indx", "short")]
     [InlineData("Indx", "gone")]
-    [InlineData("Indx", "worded")]
     [InlineData("Indx", "past end")]
     public void LeavesOtherTablesAlone(string table, string how)
     {
@@ -348,9 +361,6 @@ public sealed class CardTextsTests(ITestOutputHelper output) : IDisposable
                 break;
             case "beyond":
                 BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), 2350);
-                break;
-            case "worded":
-                bytes.AsSpan(4, 4).CopyTo(bytes.AsSpan(30 * 4));
                 break;
             case "past end":
                 BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(30 * 4), (uint)Texts().Texts.Length);

@@ -68,6 +68,7 @@ public static partial class ClientPatcher
         ClampPackCovers(image);
         HoldOffers(image);
         SnapPointer(image);
+        IndentBullets(image);
         SetGateVersion(image);
         // Retail leaves it at zero.
         image.UpdateChecksum();

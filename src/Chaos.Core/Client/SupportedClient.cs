@@ -10,7 +10,7 @@ public static class SupportedClient
     public const long Length = 3_313_664;
     public const string Sha256 = "c57a405e6b890c17fe89551d36e6df64b56d826f101c675b67308c56381cf9c2";
 
-    public const string PublicSha256 = "c137379935b1ee91104963090f3a26f596ef91d5480bf41893c45a385e9edceb";
+    public const string PublicSha256 = "b14547f861e2aa8b39be80a45867b06384c7708fa88a6c62c081d0d10f4aba51";
 
     public static bool IsSupported(string path) =>
         new FileInfo(path).Length == Length && Sha256Of(path) == Sha256;
