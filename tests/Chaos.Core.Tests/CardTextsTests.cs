@@ -159,10 +159,23 @@ public sealed class CardTextsTests(ITestOutputHelper output) : IDisposable
 
     void PutFile(string text = Good) => Put(Path.Combine(Bc, CardTexts.FileName), Bytes(text));
 
-    // Everything in bc but the file.
+    // New names for a slot the client names and for one the file names, and texts over both kinds.
+    const string Newer =
+        "cardnames\t1\n" +
+        "ENG\t7\t0\tAaa Renamed\t\n" +
+        "ENG\t30\t1\tNewer Still\t\n" +
+        "ENG\t50\t\t\tNames \"Aaa Renamed\".\n" +
+        "ENG\t60\t\t\tA new text.\n";
+
+    void PutNewer(string text = Newer) => Put(Path.Combine(Bc, CardTexts.RenamesFileName), Bytes(text));
+
+    static IReadOnlyList<CardTexts.Row> Renames() => CardTexts.Parse(Bytes(Newer), CardTexts.RenamesHead)!;
+
+    // Everything in bc but the files.
     string[] Written() =>
         [.. (Directory.Exists(Bc) ? Directory.GetFiles(Bc, "*", SearchOption.AllDirectories) : [])
-            .Select(path => Path.GetRelativePath(Bc, path)).Where(path => path != CardTexts.FileName).Order(StringComparer.Ordinal)];
+            .Select(path => Path.GetRelativePath(Bc, path))
+            .Where(path => path != CardTexts.FileName && path != CardTexts.RenamesFileName).Order(StringComparer.Ordinal)];
 
     static string[] Sorted(params string[] entries) => [.. entries.Order(StringComparer.Ordinal)];
 
@@ -309,6 +322,99 @@ public sealed class CardTextsTests(ITestOutputHelper output) : IDisposable
             Assert.Equal(added.GetValueOrDefault(slot, TextLikeClient(texts, index, slot)), TextLikeClient(built.Texts!, built.Index!, slot));
         Assert.Null(built.Names);
         Assert.Null(built.Order);
+    }
+
+    [Fact]
+    public void EachFileHasItsFirstLine()
+    {
+        Assert.Equal(4, Renames().Count);
+        Assert.Null(CardTexts.Parse(Bytes(Newer)));
+        Assert.Null(CardTexts.Parse(Bytes(Good), CardTexts.RenamesHead));
+    }
+
+    [Fact]
+    public void NewNamesTakeThePlaceOfOthers()
+    {
+        var built = CardTexts.Build("ENG", CardTexts.Parse(Bytes(Good))!, Tables(), Renames());
+
+        var named = new Dictionary<int, string> { [7] = "Aaa Renamed", [30] = "Newer Still", [1024] = "The Mask" };
+        for (int slot = 0; slot < CardTexts.Records; slot++)
+            Assert.Equal(named.GetValueOrDefault(slot, NameLikeClient(Names(), slot)), NameLikeClient(built.Names!, slot));
+        // Nothing of the longer old name is left.
+        Assert.Equal("Aaa Renamed".Length, built.Names.AsSpan(7 * 64, 64).LastIndexOfAnyExcept((byte)0) + 1);
+
+        // Both files' ranks, then the others in the order the first left them.
+        int[] order = [7, 30, .. new[] { 40, 1024 }.Concat(Ranked().Except(Nameless)).Where(slot => slot != 7)];
+        Assert.Equal(order, SlotsByRank(built.Order!));
+
+        var (texts, index) = Texts();
+        var added = new Dictionary<int, string>
+        {
+            [30] = "Its text.<BR>- More of it.",
+            [50] = "Names \"Aaa Renamed\".",
+            [60] = "A new text.",
+            [1024] = "The mask's text.",
+        };
+        for (int slot = 0; slot < CardTexts.Records; slot++)
+            Assert.Equal(added.GetValueOrDefault(slot, TextLikeClient(texts, index, slot)), TextLikeClient(built.Texts!, built.Index!, slot));
+    }
+
+    [Fact]
+    public void NewNamesGoOverAShorterOne()
+    {
+        var renames = CardTexts.Parse(Bytes("cardnames\t1\nENG\t7\t5\tX\t\n"), CardTexts.RenamesHead)!;
+        var built = CardTexts.Build("ENG", [], Tables(), renames);
+        Assert.Equal("X", NameLikeClient(built.Names!, 7));
+        Assert.All(built.Names!.AsSpan(7 * 64 + 1, 63).ToArray(), b => Assert.Equal(0, b));
+        Assert.Equal(7, SlotsByRank(built.Order!)[5]);
+        Assert.Null(built.Texts);
+        // Only the file's language changes.
+        Assert.Same(CardTexts.Tables.None, CardTexts.Build("GER", [], Tables(), renames));
+    }
+
+    [Fact]
+    public void NewNamesGoWithTheRestOfALanguageOrNotAtAll()
+    {
+        var own = Tables();
+        own[CardTexts.Entry("Name", "ENG")] = Named();
+        Assert.Same(CardTexts.Tables.None, CardTexts.Build("ENG", CardTexts.Parse(Bytes(Good))!, own, Renames()));
+        own = Tables();
+        own.Remove(CardTexts.Entry("Sort", "ENG"));
+        Assert.Same(CardTexts.Tables.None, CardTexts.Build("ENG", [], own, Renames()));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("cardnames\t9\n")]
+    [InlineData("cardnames\t1\nENG\t7\t\tName\t\n")]
+    public void WithoutNewNamesNothingChanges(string? text)
+    {
+        Install();
+        PutFile();
+        if (text is not null)
+            PutNewer(text);
+        Assert.Equal(CardTextsOutcome.Written, CardTexts.Write(Bc, Game));
+        var english = CardTexts.Build("ENG", CardTexts.Parse(Bytes(Good))!, Tables());
+        Assert.Equal(english.Names, File.ReadAllBytes(At("Name", "ENG")));
+        Assert.Equal(english.Order, File.ReadAllBytes(At("Sort", "ENG")));
+        Assert.Equal(english.Texts, File.ReadAllBytes(At("Desc", "ENG")));
+        Assert.Equal(english.Index, File.ReadAllBytes(At("Indx", "ENG")));
+    }
+
+    [Fact]
+    public void WritesNewNamesOverTheFile()
+    {
+        Install();
+        PutFile();
+        PutNewer();
+        Assert.Equal(CardTextsOutcome.Written, CardTexts.Write(Bc, Game));
+        var english = CardTexts.Build("ENG", CardTexts.Parse(Bytes(Good))!, Tables(), Renames());
+        Assert.Equal(english.Names, File.ReadAllBytes(At("Name", "ENG")));
+        Assert.Equal(english.Order, File.ReadAllBytes(At("Sort", "ENG")));
+        Assert.Equal(english.Texts, File.ReadAllBytes(At("Desc", "ENG")));
+        Assert.Equal(english.Index, File.ReadAllBytes(At("Indx", "ENG")));
+        // Spanish has no new names.
+        Assert.Equal("M\u00e1scara", NameLikeClient(File.ReadAllBytes(At("Name", "SPA")), 30));
     }
 
     [Theory]

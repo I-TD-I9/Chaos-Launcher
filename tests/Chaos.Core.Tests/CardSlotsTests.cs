@@ -223,4 +223,30 @@ public sealed class CardSlotsTests : IDisposable
         CardTexts.Write(Bc, Game);
         Assert.All(CardSlots.Entries, entry => Assert.False(File.Exists(Path.Combine(Bc, entry)), entry));
     }
+
+    [Fact]
+    public void AddedSlotsHaveTheirCardsNewNames()
+    {
+        Directory.CreateDirectory(Game);
+        File.WriteAllText(Path.Combine(Game, "patch.txt"), "merge.dat\r\n");
+        GameArchiveTests.Write(Path.Combine(Game, "merge.dat"), [.. Tables().Select(table => GameArchiveTests.Stored.Raw(table.Key, table.Value))]);
+        string list = Path.Combine(Bc, CardSlots.FileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        File.WriteAllBytes(list, List("bc2351.jpg 806", "bc2352.jpg 10"));
+        // These tables name every slot, the one with the built-in name too.
+        File.WriteAllBytes(Path.Combine(Bc, CardTexts.FileName), Bytes("cardtexts\t1\n"));
+        File.WriteAllBytes(Path.Combine(Bc, CardTexts.RenamesFileName), Bytes("cardnames\t1\nENG\t806\t0\tNew name\tNew text.\n"));
+
+        Assert.Equal(CardTextsOutcome.Written, CardTexts.Write(Bc, Game));
+        var names = File.ReadAllBytes(Path.Combine(Bc, CardTexts.Entry("Name", "ENG")));
+        Assert.Equal(["New name", "New name", "Twice"], new[] { 806, 2351, 2352 }.Select(slot => NameLikeClient(names, slot)));
+        // Behind its card, which is first now.
+        var order = File.ReadAllBytes(Path.Combine(Bc, CardTexts.Entry("Sort", "ENG")));
+        Assert.Equal((0, 1), (Word(order, 806), Word(order, 2351)));
+        var texts = File.ReadAllBytes(Path.Combine(Bc, CardTexts.Entry("Desc", "ENG")));
+        var index = File.ReadAllBytes(Path.Combine(Bc, CardTexts.Entry("Indx", "ENG")));
+        Assert.Equal(Long(index, 806), Long(index, 2351));
+        Assert.Equal("New text.\0", Encoding.Latin1.GetString(texts.AsSpan((int)Long(index, 2351))));
+        Assert.Equal("Card 806", NameLikeClient(File.ReadAllBytes(Path.Combine(Bc, CardTexts.Entry("Name", "GER"))), 2351));
+    }
 }

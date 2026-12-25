@@ -19,6 +19,10 @@ public static class CardTexts
     internal const string FileName = @"data\card\cardtexts.txt";
     internal const string Head = "cardtexts\t1";
 
+    // The names printed on some cards' pictures, over the client's own.
+    internal const string RenamesFileName = @"data\card\cardnames.txt";
+    internal const string RenamesHead = "cardnames\t1";
+
     internal const string NumberEntry = @"data\bin\CARD_ID.bin";
 
     internal const int Records = 2351;
@@ -63,9 +67,13 @@ public static class CardTexts
         {
             if (Linked(folder))
                 return CardTextsOutcome.Unwritable;
-            var rows = LauncherFiles.ReadShared(Path.Combine(folder, FileName)) is { } file && Parse(file) is { } read ? read : Names;
+            IReadOnlyList<Row>? Rows(string name, string head) =>
+                LauncherFiles.ReadShared(Path.Combine(folder, name)) is { } file ? Parse(file, head) : null;
+
+            var rows = Rows(FileName, Head) ?? Names;
+            var renames = Rows(RenamesFileName, RenamesHead) ?? [];
             var own = Archives(gameFolder) is { } archives ? GameArchive.Read(archives, [.. Entries.Union(CardSlots.Entries)]) : [];
-            var built = Languages.ToDictionary(language => language, language => Build(language, rows, own));
+            var built = Languages.ToDictionary(language => language, language => Build(language, rows, own, renames));
             var cards = LauncherFiles.ReadShared(Path.Combine(folder, CardSlots.FileName)) is { } list ? CardSlots.Parse(list) : [];
             var slots = CardSlots.Build(cards, own, built);
             foreach (var language in CardSlots.Languages)
@@ -92,10 +100,10 @@ public static class CardTexts
     }
 
     // Null for a file with anything odd in it.
-    internal static IReadOnlyList<Row>? Parse(byte[] file)
+    internal static IReadOnlyList<Row>? Parse(byte[] file, string head = Head)
     {
         var lines = Encoding.Latin1.GetString(file).Split('\n');
-        if (lines.Length < 2 || lines[0] != Head || lines[^1].Length > 0)
+        if (lines.Length < 2 || lines[0] != head || lines[^1].Length > 0)
             return null;
         var rows = new List<Row>(lines.Length);
         var slots = new HashSet<(string, int)>();
@@ -124,20 +132,27 @@ public static class CardTexts
     static bool Plain(string value, int longest) =>
         value.Length <= longest && !value.Any(c => c < ' ' || "<>&@\u007f\u0081\u008d\u008f\u0090\u009d".Contains(c));
 
-    internal static Tables Build(string language, IReadOnlyList<Row> rows, IReadOnlyDictionary<string, byte[]> own)
+    internal static Tables Build(string language, IReadOnlyList<Row> rows, IReadOnlyDictionary<string, byte[]> own,
+                                 IReadOnlyList<Row>? renames = null)
     {
         byte[]? Own(string table) => own.GetValueOrDefault(Entry(table, language));
 
         if (!Supported(own))
             return Tables.None;
+        var renaming = renames?.Where(row => row.Language == language).ToList() ?? [];
         var named = rows.Where(row => row.Language == language && row.Name.Length > 0).ToList();
+        var renamed = renaming.Where(row => row.Name.Length > 0).ToList();
         var ranked = named.Where(row => row.Rank is not null).ToList();
-        var worded = rows.Where(row => row.Language == language && row.Text.Length > 0).ToList();
-        var names = named.Count == 0 ? null : FillNames(Own("Name"), named);
-        var order = ranked.Count == 0 ? null : Rank(Own("Sort"), ranked);
+        // One text a slot, a renaming one first.
+        var worded = renaming.Concat(rows.Where(row => row.Language == language))
+            .Where(row => row.Text.Length > 0).DistinctBy(row => row.Slot).ToList();
+        bool naming = named.Count + renamed.Count > 0, ranking = ranked.Count + renamed.Count > 0;
+        var names = naming ? FillNames(Own("Name"), named, renamed) : null;
+        // The new names' ranks count the others in.
+        var order = ranking ? Rank(Rank(Own("Sort"), ranked), renamed) : null;
         var (texts, index) = worded.Count == 0 ? (null, null) : AddTexts(Own("Desc"), Own("Indx"), worded);
         // All of them or none.
-        if ((names is null) != (named.Count == 0) || (order is null) != (ranked.Count == 0) || (texts is null) != (worded.Count == 0)
+        if (naming && names is null || ranking && order is null || worded.Count > 0 && texts is null
             || new[] { names, order, texts, index }.Any(table => table.AsSpan().StartsWith("YPK1"u8)))
             return Tables.None;
         return names is null && texts is null ? Tables.None : new Tables(names, order, texts, index);
@@ -147,8 +162,8 @@ public static class CardTexts
         own.GetValueOrDefault(NumberEntry) is { Length: Records * 2 } numbers
         && BinaryPrimitives.ReadUInt16LittleEndian(numbers.AsSpan(Slot * 2)) == Number;
 
-    // Fills empty records only.
-    static byte[]? FillNames(byte[]? names, List<Row> rows)
+    // Fills empty records only, then puts in the new names.
+    static byte[]? FillNames(byte[]? names, List<Row> rows, List<Row> renamed)
     {
         if (names is not { Length: Records * RecordLength })
             return null;
@@ -158,6 +173,12 @@ public static class CardTexts
             var record = filled.AsSpan(row.Slot * RecordLength, RecordLength);
             if (record.ContainsAnyExcept((byte)0))
                 return null;
+            Encoding.Latin1.GetBytes(row.Name, record);
+        }
+        foreach (var row in renamed)
+        {
+            var record = filled.AsSpan(row.Slot * RecordLength, RecordLength);
+            record.Clear();
             Encoding.Latin1.GetBytes(row.Name, record);
         }
         return filled;
