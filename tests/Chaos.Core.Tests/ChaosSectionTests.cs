@@ -59,9 +59,10 @@ public class ChaosSectionTests
             (0xD10, ClientPatcher.CoverClampStub.ToArray()),
             (0xE00, ClientPatcher.PointerGuardStub.ToArray()),
             (0xE80, ClientPatcher.BulletStub.ToArray()),
+            (0xF00, ClientPatcher.RowsStub.ToArray()),
             (0x2000, ClientPatcher.SlotsStub.ToArray()),
         ];
-        Assert.Equal([325, 88, 111, 22, 28, 17, 135, 28, 27, 101, 242, 28, 193, 74, 28, 109, 39, 328], pieces.Select(piece => piece.Bytes.Length));
+        Assert.Equal([325, 88, 111, 22, 28, 17, 135, 28, 27, 101, 242, 28, 193, 74, 28, 109, 39, 500, 328], pieces.Select(piece => piece.Bytes.Length));
         var written = new bool[contents.Length];
         foreach (var (at, bytes) in pieces)
         {
@@ -86,7 +87,8 @@ public class ChaosSectionTests
         Assert.All(contents[0x691..0x800], b => Assert.Equal(0, b));
         Assert.All(contents[0xAF2..0xC00], b => Assert.Equal(0, b));
         Assert.All(contents[0xE6D..0xE80], b => Assert.Equal(0, b));
-        Assert.All(contents[0xEA7..0x2000], b => Assert.Equal(0, b));
+        Assert.All(contents[0xEA7..0xF00], b => Assert.Equal(0, b));
+        Assert.All(contents[0x10F4..0x2000], b => Assert.Equal(0, b));
         Assert.All(contents[0x2148..], b => Assert.Equal(0, b));
         // Empty string for the closed plate number.
         Assert.Equal(0, contents[ClientPatcher.EmptyStringVa - ClientPatcher.ChaosVa]);
