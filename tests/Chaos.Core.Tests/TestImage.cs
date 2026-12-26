@@ -25,7 +25,8 @@ static class TestImage
     public const int LinesRaw = PicksRaw + PicksSize;
     public const int SummonRaw = LinesRaw + LinesSize;
     public const int PlacesRaw = SummonRaw + SummonSize;
-    public const int SlotsRaw = PlacesRaw + PlacesSize;
+    public const int WindowsRaw = PlacesRaw + PlacesSize;
+    public const int SlotsRaw = WindowsRaw + WindowsSize;
     public const int ResourceRaw = SlotsRaw + SlotsSize;
     public const int Length = ResourceRaw + 0x400;
     public const uint UpdaterRva = 0x14000;
@@ -64,6 +65,9 @@ static class TestImage
     // The picks on the field alone.
     public const uint PlacesRva = 0x1DA000;
     public const int PlacesSize = 0x1000;
+    // The window over a card's effects.
+    public const uint WindowsRva = 0x200000;
+    public const int WindowsSize = 0x1000;
     public const uint ResourceRva = 0x794000;
     public const uint ResourceVirtualSize = 0x32E0;
 
@@ -72,7 +76,7 @@ static class TestImage
     public const uint SizeOfHeaders = 0x800;
     public const uint SizeOfImage = 0x798000;
     public const uint SizeOfCode = 0x9000;
-    public const int SectionCount = 39;
+    public const int SectionCount = 40;
 
     // Code sections holding the card list sites, in whole pages.
     static readonly (uint Rva, int Raw, int Size)[] ListSections =
@@ -160,6 +164,8 @@ static class TestImage
         (0x44292C, [0xC6, 0x46, 0x24, 0x01, 0x88, 0x5E, 0x25, 0x88, 0x5E, 0x26]),
         (0x442D19, [0x03, 0xC8, 0x8D, 0x44, 0x24, 0x0C, 0x89, 0x4C, 0x24, 0x10]),
         (0x443277, [0x50, 0x57, 0x8B, 0xCB, 0xFF, 0x55, 0x4C]),
+        (0x5F752E, [0xE8, 0xAD, 0x91, 0x00, 0x00]),
+        (0x600BCC, [0xBF, 0x58, 0x4B, 0x71, 0x00]),
         (0x7101E0, "Ver.060110.00"u8.ToArray()),
     ];
 
@@ -206,7 +212,8 @@ static class TestImage
                                        (BoxesRva, BoxesRaw, BoxesSize), (PointerRva, PointerRaw, PointerSize),
                                        (RecordsRva, RecordsRaw, RecordsSize), (PicksRva, PicksRaw, PicksSize),
                                        (LinesRva, LinesRaw, LinesSize), (SummonRva, SummonRaw, SummonSize),
-                                       (PlacesRva, PlacesRaw, PlacesSize), .. ListSections, .. SlotSections];
+                                       (PlacesRva, PlacesRaw, PlacesSize), (WindowsRva, WindowsRaw, WindowsSize),
+                                       .. ListSections, .. SlotSections];
         foreach (var (rva, raw, size) in sections)
             if (va - 0x400000 >= rva && va - 0x400000 < rva + size)
                 return raw + (int)(va - 0x400000 - rva);
@@ -300,12 +307,13 @@ static class TestImage
         Section(data, table + 720, ".lines", LinesRva, LinesSize, LinesRaw, LinesSize);
         Section(data, table + 760, ".summon", SummonRva, SummonSize, SummonRaw, SummonSize);
         Section(data, table + 800, ".places", PlacesRva, PlacesSize, PlacesRaw, PlacesSize);
+        Section(data, table + 840, ".window", WindowsRva, WindowsSize, WindowsRaw, WindowsSize);
         for (int i = 0; i < SlotSections.Length; i++)
         {
             var (rva, raw, size) = SlotSections[i];
-            Section(data, table + 840 + i * 40, $".slots{i}", rva, (uint)size, raw, size);
+            Section(data, table + 880 + i * 40, $".slots{i}", rva, (uint)size, raw, size);
         }
-        Section(data, table + 1520, ".rsrc", ResourceRva, ResourceVirtualSize, ResourceRaw, 0x400);
+        Section(data, table + 1560, ".rsrc", ResourceRva, ResourceVirtualSize, ResourceRaw, 0x400);
 
         new byte[] { 0x75, 0x3D }.CopyTo(data, UpdaterOffset);
         new byte[] { 0x68, 0x02, 0x00, 0x00, 0x80 }.CopyTo(data, RegistryOffset);

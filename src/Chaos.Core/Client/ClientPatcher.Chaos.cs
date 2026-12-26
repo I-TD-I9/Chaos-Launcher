@@ -52,6 +52,7 @@ public static partial class ClientPatcher
         PointerGuardStub.CopyTo(contents.AsSpan((int)(PointerGuardVa - ChaosVa)));
         BulletStub.CopyTo(contents.AsSpan((int)(BulletVa - ChaosVa)));
         RowsStub.CopyTo(contents.AsSpan((int)(RowsVa - ChaosVa)));
+        EffectsStub.CopyTo(contents.AsSpan((int)(EffectsVa - ChaosVa)));
         SlotsStub.CopyTo(contents.AsSpan((int)(SlotsVa - ChaosVa)));
         return contents;
     }

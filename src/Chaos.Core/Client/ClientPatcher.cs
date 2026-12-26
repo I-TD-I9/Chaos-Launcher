@@ -70,6 +70,7 @@ public static partial class ClientPatcher
         SnapPointer(image);
         IndentBullets(image);
         FitRows(image);
+        ListEffects(image);
         AddCardSlots(image);
         SetGateVersion(image);
         // Retail leaves it at zero.

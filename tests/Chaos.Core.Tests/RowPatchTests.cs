@@ -59,9 +59,9 @@ public class RowPatchTests
         Assert.Equal(500, StubBytes.Length);
         Assert.Equal(Convert.ToHexStringLower(StubBytes), Convert.ToHexStringLower(ClientPatcher.RowsStub));
         Assert.Equal(Stub, ClientPatcher.RowsVa);
-        // Inside .chaos, between the bullets and the card slots.
+        // Inside .chaos, between the bullets and the effect window.
         Assert.True(ClientPatcher.BulletVa + (uint)ClientPatcher.BulletStub.Length <= Stub);
-        Assert.True(Stub + (uint)StubBytes.Length <= ClientPatcher.SlotsVa);
+        Assert.True(Stub + (uint)StubBytes.Length <= ClientPatcher.EffectsVa);
     }
 
     [Fact]
