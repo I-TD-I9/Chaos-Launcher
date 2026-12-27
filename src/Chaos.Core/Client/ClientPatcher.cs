@@ -71,6 +71,7 @@ public static partial class ClientPatcher
         IndentBullets(image);
         FitRows(image);
         ListEffects(image);
+        LookForJoystickOnce(image);
         AddCardSlots(image);
         SetGateVersion(image);
         // Retail leaves it at zero.

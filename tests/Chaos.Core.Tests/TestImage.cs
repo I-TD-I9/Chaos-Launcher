@@ -46,11 +46,11 @@ static class TestImage
     // From the gate version to the last web link.
     public const uint LinksRva = 0x310000;
     public const int LinksSize = 0xC000;
-    // The duel's boxes, the pointer, and the records with the chain prompt.
+    // The duel's boxes, the joystick and the pointer, and the records with the chain prompt.
     public const uint BoxesRva = 0x3F000;
     public const int BoxesSize = 0xA000;
-    public const uint PointerRva = 0x17F000;
-    public const int PointerSize = 0x1000;
+    public const uint PointerRva = 0x17C000;
+    public const int PointerSize = 0x4000;
     public const uint RecordsRva = 0x1F5000;
     public const int RecordsSize = 0x3000;
     // The card of a pick.
@@ -166,6 +166,8 @@ static class TestImage
         (0x443277, [0x50, 0x57, 0x8B, 0xCB, 0xFF, 0x55, 0x4C]),
         (0x5F752E, [0xE8, 0xAD, 0x91, 0x00, 0x00]),
         (0x600BCC, [0xBF, 0x58, 0x4B, 0x71, 0x00]),
+        (0x57CEB0, [0x8B, 0x86, 0x24, 0x02, 0x00, 0x00]),
+        (0x57CFEE, [0x89, 0xAE, 0x24, 0x02, 0x00, 0x00]),
         (0x7101E0, "Ver.060110.00"u8.ToArray()),
     ];
 
