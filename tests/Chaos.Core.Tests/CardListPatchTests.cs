@@ -32,8 +32,8 @@ public class CardListPatchTests
     public void EncodesTable()
     {
         Assert.Equal(Convert.ToHexStringLower(TableBytes), Convert.ToHexStringLower(CardListTable.EncodeTable()));
-        Assert.Equal(576, TableBytes.Length);
-        Assert.Equal(143, CardListTable.Entries.Count);
+        Assert.Equal(584, TableBytes.Length);
+        Assert.Equal(145, CardListTable.Entries.Count);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class CardListPatchTests
         var table = CardListTable.EncodeTable();
         Assert.Equal([0xFF, 0xFF, 0x00, 0x00], table[^4..]);
         Assert.True(table.Length <= CardListTable.Capacity);
-        Assert.Equal(0x6ECBA0u, TableVa + (uint)table.Length);
+        Assert.Equal(0x6ECBA8u, TableVa + (uint)table.Length);
         // Fits 383 cards and the terminator.
         Assert.Equal(TestImage.ProcHeldVa, TableVa + (uint)CardListTable.Capacity);
         Assert.Equal(384, CardListTable.Capacity / 4);
@@ -314,7 +314,7 @@ public class CardListPatchTests
         """);
 
     static readonly byte[] TableBytes = Hex("""
-        4b0701008a070400040808001008010057080100590801006008010063086000730801007a0801007b0801007d080100
+        3a0701004b0701008a07040004080800060801001008010057080100590801006008010063086000730801007a0801007b0801007d080100
         89080100940801009508010097080100a6080100a7080100ab080100ad080100af080100b0080100b2080100ba080100
         bd080100c1081000dc080100dd0808000e090100190900041f0901002009010027090100350901003c09010043090100
         4709010048090800490908004a0908004b0908004c0909004e09090067090900750901007d0901008209010083090100

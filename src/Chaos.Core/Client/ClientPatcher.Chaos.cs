@@ -55,6 +55,7 @@ public static partial class ClientPatcher
         EffectsStub.CopyTo(contents.AsSpan((int)(EffectsVa - ChaosVa)));
         JoystickStub.CopyTo(contents.AsSpan((int)(JoystickVa - ChaosVa)));
         SubstitutesStub.CopyTo(contents.AsSpan((int)(SubstitutesVa - ChaosVa)));
+        QuickStub.CopyTo(contents.AsSpan((int)(QuickVa - ChaosVa)));
         SlotsStub.CopyTo(contents.AsSpan((int)(SlotsVa - ChaosVa)));
         return contents;
     }

@@ -73,6 +73,7 @@ public static partial class ClientPatcher
         ListEffects(image);
         LookForJoystickOnce(image);
         AddSubstitutes(image);
+        AddQuickEffects(image);
         AddCardSlots(image);
         SetGateVersion(image);
         // Retail leaves it at zero.

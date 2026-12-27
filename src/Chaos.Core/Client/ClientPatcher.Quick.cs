@@ -1,0 +1,37 @@
+namespace Chaos.Client;
+
+public static partial class ClientPatcher
+{
+    internal const uint QuickVa = 0xB992F0;
+
+    // Spirit Ryu and Exarion Universe use their effects at an attack, as fast as a Quick-Play Spell.
+    internal static ReadOnlySpan<byte> QuickStub =>
+    [
+        0x8B, 0x44, 0x24, 0x04,
+        0x50,
+        0xE8, 0x56, 0x8E, 0x86, 0xFF,
+        0x83, 0xC4, 0x04,
+        0x25, 0xFF, 0xFF, 0x00, 0x00,
+        0x3D, 0x3A, 0x07, 0x00, 0x00,
+        0x74, 0x11,
+        0x3D, 0x06, 0x08, 0x00, 0x00,
+        0x74, 0x0A,
+        0x56,
+        0x8B, 0x74, 0x24, 0x08,
+        0xE9, 0xFB, 0x29, 0xA2, 0xFF,
+
+        0xB8, 0x02, 0x00, 0x00, 0x00,
+        0xC3,
+    ];
+
+    internal static readonly SitePatch[] QuickSites =
+    [
+        new("quick effects", 0x5BBD10, "568B742408", "E9DBD55D00"),
+    ];
+
+    internal static void AddQuickEffects(PeImage image)
+    {
+        RequireInChaos(image, QuickVa, QuickStub, "quick effects");
+        PatchSites(image, QuickSites);
+    }
+}

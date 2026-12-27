@@ -15,8 +15,8 @@ static class TestImage
     public const int ActivationRaw = 0x7800;
     public const int TextRaw = 0x8800;
     public const int ListsRaw = 0x9800;
-    public const int LobbyRaw = 0xF800;
-    public const int RegionRaw = 0x26800;
+    public const int LobbyRaw = 0x10800;
+    public const int RegionRaw = 0x27800;
     public const int LinksRaw = RegionRaw + RegionSize;
     public const int BoxesRaw = LinksRaw + LinksSize;
     public const int PointerRaw = BoxesRaw + BoxesSize;
@@ -83,8 +83,8 @@ static class TestImage
     [
         (0x19E000, ListsRaw, 0x2000),
         (0x1DB000, ListsRaw + 0x2000, 0x1000),
-        (0x1BC000, ListsRaw + 0x3000, 0x1000),
-        (0x1E4000, ListsRaw + 0x4000, 0x2000),
+        (0x1BB000, ListsRaw + 0x3000, 0x2000),
+        (0x1E4000, ListsRaw + 0x5000, 0x2000),
     ];
 
     // Code sections holding the card slot sites, in whole pages.
@@ -169,6 +169,7 @@ static class TestImage
         (0x57CEB0, [0x8B, 0x86, 0x24, 0x02, 0x00, 0x00]),
         (0x57CFEE, [0x89, 0xAE, 0x24, 0x02, 0x00, 0x00]),
         (0x59F85A, [0x3D, 0x81, 0x02, 0x00, 0x00]),
+        (0x5BBD10, [0x56, 0x8B, 0x74, 0x24, 0x08]),
         (0x7101E0, "Ver.060110.00"u8.ToArray()),
     ];
 

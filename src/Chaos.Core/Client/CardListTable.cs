@@ -45,9 +45,11 @@ public static class CardListTable
 
     public static IReadOnlyList<(ushort Number, CardList Lists)> Entries { get; } =
     [
+        (0x073A, CardList.Act),                                       // Spirit Ryu
         (0x074B, CardList.Act),                                       // Hannibal Necromancer
         (0x078A, CardList.Flip),                                      // Sonic Jammer
         (0x0804, CardList.Proc),                                      // Toon Dark Magician Girl
+        (0x0806, CardList.Act),                                       // Exarion Universe
         (0x0810, CardList.Act),                                       // Toon Cannon Soldier
         (0x0857, CardList.Act),                                       // XY-Dragon Cannon
         (0x0859, CardList.Act),                                       // XYZ-Dragon Cannon
