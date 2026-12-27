@@ -36,26 +36,6 @@
    there too.
 5. Click **Play** and log in with your account.
 
-## Good to know
-
-- Your UserID is case-sensitive, and UserIDs and passwords can only have letters and digits.
-- The game runs in a small window. To make it bigger, pick a size or **Full screen** for
-  **Resolution** under **Settings**. The sizes with a star are the most optimal. Full screen uses your
-  main monitor.
-- **Play** updates the client from the server first, so the first time can take a moment. On a slow
-  connection the rest comes the next time you play. The update brings the card pictures, the pack
-  covers and the names and texts of the newest cards.
-- The launcher asks to update itself when a new version is out. You can also use **Check for
-  updates** under **Settings**.
-- When the server offers it, your decks stay the same in the game, on the website and on your other
-  PCs. There is nothing to set up: it starts the next time you log in to the game. The launcher syncs
-  when it starts, before **Play** and after the game closes, never while the game runs, so keep it
-  open while you play. It keeps a copy of a character's decks before their first sync, and of every
-  deck it deletes, in the `DeckBackups` folder next to the launcher's settings. The server keeps a
-  deleted or replaced deck for 30 days, and staff can bring it back. If a deck changed in two places,
-  both are kept, the other one under a name such as `deck1~2`. On a new PC your decks arrive once you
-  have logged in. **Decks** under **Settings** shows where it stands.
-
 <p align="center"><b>See you in Battle City!</b></p>
 
 ## Building it yourself
