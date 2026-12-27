@@ -72,7 +72,6 @@ public static class CardListTable
         (0x08B2, CardList.Act),                                       // Tribe-Infecting Virus
         (0x08BA, CardList.Act),                                       // Pitch-Black Power Stone
         (0x08BD, CardList.Act),                                       // Mass Driver
-        (0x08C1, CardList.DamageStep),                                // My Body as a Shield
         (0x08DC, CardList.Act),                                       // Guardian Ceal
         (0x08DD, CardList.Proc),                                      // Guardian Grarl
         (0x090E, CardList.Act),                                       // Sasuke Samurai #2
@@ -166,7 +165,7 @@ public static class CardListTable
         (0x0B7C, CardList.Act),
         (0x0B7D, CardList.Act),
         (0x0B80, CardList.Act),
-        (0x0B86, CardList.DamageStep | CardList.Kind28),
+        (0x0B86, CardList.Kind21 | CardList.Kind28),
         (0x0B8A, CardList.Act),
         (0x0B93, CardList.Proc),
         (0x0B94, CardList.Proc),
