@@ -310,19 +310,19 @@ public sealed partial class MainViewModel : ObservableObject
 
     public long PicturesTotal => picturesMeter?.Total ?? 0;
 
-    const string PicturesChecking = "Checking the client…";
-    const string PicturesUpdating = "Updating the client…";
-    const string PicturesUpToDate = "The client is up to date.";
-    const string PicturesNotUpdated = "Couldn't update the client, so the game starts as it was.";
+    const string PicturesChecking = "Checking game files";
+    const string PicturesUpdating = "Downloading game files";
+    const string PicturesUpToDate = "Game files are up to date.";
+    const string PicturesNotUpdated = "Couldn't download the game files, so the game starts as it was.";
     const string PicturesUnfinished =
-        "The update didn't finish in time, so the game starts as it was. The rest comes at the next Play.";
+        "The download didn't finish in time, so the game starts as it was. The rest comes at the next Play.";
     const string PicturesUnwritten =
-        "Part of the update couldn't be saved, so the game may be out of date.";
-    const string PicturesSetupFailed = "Couldn't get the update ready, so the game starts as it was.";
+        "Part of the download couldn't be saved, so the game may be out of date.";
+    const string PicturesSetupFailed = "Couldn't get the download ready, so the game starts as it was.";
     const string NoPicturesGameFolder =
-        "The client can't be updated in this folder. A plain path, such as C:\\Games\\Yu-Gi-Oh, works.";
+        "Game files can't be downloaded into this folder. A plain path, such as C:\\Games\\Yu-Gi-Oh, works.";
     const string NoPicturesLauncherFolder =
-        "The client can't be updated: your Windows user name has letters the game can't read.";
+        "Game files can't be downloaded: your Windows user name has letters the game can't read.";
 
     // The working folder the covers were updated in this Play, or null.
     string? bannerFolder;
