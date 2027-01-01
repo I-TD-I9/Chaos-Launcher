@@ -10,7 +10,7 @@ public class LobbyPatchTests
     static readonly byte[] RoutineBytes = Hex("""
         c6413100837c2410237c146681bfca00000001f0740983fe017e04c6413101e98ba7acffc64131000fbf412c3de80300
         007d176681bfca00000001f0741083fe027c07837c2410237d04c6413101e95ca7acffc64610018a4531340188462c84
-        c07508c6461100c64612008a452fc38b6c242c8b7c2428807e2c007505bd60000000e9ac9cacff
+        c07508c6461100c64612008a452fc3
         """);
 
     static readonly byte[] NumberBytes = Hex("6681 7d2ce803 7d0a 6820a97100 e96ca4acff 68af88b900 e962a4acff");
@@ -22,21 +22,29 @@ public class LobbyPatchTests
         80782f08 0f854870b0ff 6681782ce803 0f8d3c70b0ff e93070b0ff
         """);
 
-    const uint Rank1 = 0xB98800, Rank7 = 0xB98824, Fill = 0xB98853, Draw = 0xB9886F;
+    const uint Rank1 = 0xB98800, Rank7 = 0xB98824, Fill = 0xB98853;
     const uint Number = 0xB98890, Region = 0xB988B0;
     const uint Rank8 = 0xB98900, Trial = 0xB9892F, Championship = 0xB9894A;
 
     static readonly byte[] PlateBytes = Hex("""
-        00000000 00000000 31000000 38000000 0e010000 00000000 98020000 38000000
-        31000000 00000000 0e010000 07000000 31000000 31000000 0e010000 38000000
-        807e2c00 7538 53 bb408cb900 6a006a00 53 ff742420 8b442420 034304 50 8b442420 0303 50 ff742420
-        8bcf8b17 ff5218 83c310 81fb808cb900 72d2 5b c21c00 8bcf8b17 ff6220
-        807e2c00 7512 0fb686c0010000 0b86c2010000 7403 c21c00 8bcf8b17 ff6218
-        6828a97100 807d3100 7407 c70424fb8cb900 e98f9facff
-        2563202563 00
+        807e10000f84e7000000807e2c000f85dd000000
+        538b5c242889d9e8c08094ff85c00f85c80000006a2d
+        8b04240fb6a81a94b90003461883c0050faf4314034310b99802000029e929e9036e148b537483fa05723942d1ea0faf
+        ea8d3c2889d5
+        0fb6070fb65702f64374017501926bc0166bd23a01d00fb657016bd27001d0882788670188670201ef4975d4eb51
+        8d3c680fb70789c283e21f6bea16c1e805807b74047402d1e889c283e21f6bd27001d5c1e80583e01f6bc03a8d842880
+        000000c1e80869d041080000807b7404750669d02104000066891783c7024975b2
+        ff0c240f8942ffffff5989d9e8a08094ff
+        5b5f5e5d83c414c20800
+        1412100f0e0d0c0c0b0a0a0a0a090909090909090909090909090909090909090a0a0a0a0b0b0c0d0e0f10111316
         """);
 
-    const uint Plate = 0xB98C40, Body = 0xB98C80, Caption = 0xB98CC5, Label = 0xB98CE4, LabelFormat = 0xB98CFB;
+    static readonly byte[] MenuBytes = Hex("""
+        510fb644240850e8d499acff8b0c240fb6442408fec450e8c499acff59c20400
+        8b4424243a6131750a518b4c2420e9319bacffe9319bacff
+        """);
+
+    const uint Plate = 0xB99320, Insets = 0xB9941A, Menu = 0xB99450, Entry = 0xB99470;
 
     // Branches, decoded from the listing.
     static readonly (uint Address, int Length, uint Target)[] Branches =
@@ -51,8 +59,6 @@ public class LobbyPatchTests
         (0xB98848, 2, 0xB9884E),
         (0xB9884E, 5, 0x662FAF),
         (0xB98861, 2, 0xB9886B),
-        (0xB9887B, 2, 0xB98882),
-        (0xB98882, 5, 0x662533),    // back into the draw
         (0xB98896, 2, 0xB988A2),
         (0xB9889D, 5, 0x662D0E),
         (0xB988A7, 5, 0x662D0E),
@@ -70,18 +76,31 @@ public class LobbyPatchTests
         (0xB9894E, 6, 0x69F99C),
         (0xB9895A, 6, 0x69F99C),
         (0xB98960, 5, 0x69F995),
-        (0xB98C84, 2, 0xB98CBE),
-        (0xB98CB8, 2, 0xB98C8C),    // the next piece
-        (0xB98CC9, 2, 0xB98CDD),
-        (0xB98CD8, 2, 0xB98CDD),
-        (0xB98CED, 2, 0xB98CF6),
-        (0xB98CF6, 5, 0x662C8A),    // back into the fill
+        (0xB99324, 6, 0xB99411),
+        (0xB9932E, 6, 0xB99411),
+        (0xB9933B, 5, 0x4E1400),    // lock the picture
+        (0xB99342, 6, 0xB99410),
+        (0xB99373, 2, 0xB993AE),
+        (0xB9938B, 2, 0xB9938E),
+        (0xB993AA, 2, 0xB99380),
+        (0xB993AC, 2, 0xB993FF),
+        (0xB993C3, 2, 0xB993C7),
+        (0xB993EE, 2, 0xB993F6),
+        (0xB993FD, 2, 0xB993B1),
+        (0xB99402, 6, 0xB9934A),
+        (0xB9940B, 5, 0x4E14B0),    // and unlock it
+        (0xB99457, 5, 0x662E30),
+        (0xB99467, 5, 0x662E30),
+        (0xB99477, 2, 0xB99483),
+        (0xB9947E, 5, 0x662FB4),
+        (0xB99483, 5, 0x662FB9),    // the next area
     ];
 
     static byte[] PatchedImage() => ClientPatcher.Patch(TestImage.Build(), ServerEndpoints.Public);
 
     static byte[] Code(uint address) => address switch
     {
+        >= Menu => MenuBytes,
         >= Plate => PlateBytes,
         >= Rank8 => EventBytes,
         >= Region => RegionBytes,
@@ -90,12 +109,12 @@ public class LobbyPatchTests
     };
 
     static uint Base(uint address) =>
-        address >= Plate ? Plate : address >= Rank8 ? Rank8 : address >= Region ? Region : address >= Number ? Number : Rank1;
+        address >= Menu ? Menu : address >= Plate ? Plate : address >= Rank8 ? Rank8 : address >= Region ? Region : address >= Number ? Number : Rank1;
 
     [Fact]
     public void RoutinesMatchListing()
     {
-        Assert.Equal(135, RoutineBytes.Length);
+        Assert.Equal(111, RoutineBytes.Length);
         Assert.Equal(28, NumberBytes.Length);
         Assert.Equal(27, RegionBytes.Length);
         Assert.Equal(101, EventBytes.Length);
@@ -132,34 +151,33 @@ public class LobbyPatchTests
         Assert.Equal(1000, BinaryPrimitives.ReadInt32LittleEndian(RoutineBytes.AsSpan(0x2D)));
         Assert.Equal(1000, BinaryPrimitives.ReadUInt16LittleEndian(NumberBytes.AsSpan(4)));
         Assert.Equal(1000, BinaryPrimitives.ReadUInt16LittleEndian(RegionBytes.AsSpan(14)));
-        // A faded plate is drawn at 0x60.
-        Assert.Equal(0x60, BinaryPrimitives.ReadInt32LittleEndian(RoutineBytes.AsSpan(0x7E)));
     }
 
     [Fact]
     public void PlateRoutinesMatchListing()
     {
-        Assert.Equal(193, PlateBytes.Length);
-        Assert.Equal(Convert.ToHexStringLower(PlateBytes), Convert.ToHexStringLower(ClientPatcher.ClosedPlateStub));
-        Assert.Equal(Plate, ClientPatcher.ClosedPlateVa);
-        // After the star page, inside .chaos.
-        Assert.True(ClientPatcher.StarPageVa + (uint)ClientPatcher.StarPage.Length <= Plate);
-        Assert.True(Plate + PlateBytes.Length <= 0xB99000);
-        // The plate in four pieces around the caption.
-        int[] rects = Enumerable.Range(0, 16).Select(i => BinaryPrimitives.ReadInt32LittleEndian(PlateBytes.AsSpan(i * 4))).ToArray();
-        Assert.Equal([0, 0, 49, 56, 270, 0, 664, 56, 49, 0, 270, 7, 49, 49, 270, 56], rects);
-        Assert.Equal(Plate, BinaryPrimitives.ReadUInt32LittleEndian(PlateBytes.AsSpan(0x48)));
-        Assert.Equal(Body, BinaryPrimitives.ReadUInt32LittleEndian(PlateBytes.AsSpan(0x74)));
-        Assert.Equal(Body, Plate + 0x40);
-        Assert.Equal(Caption, Plate + 0x85);
-        Assert.Equal(Label, Plate + 0xA4);
-        Assert.Equal(LabelFormat, Plate + 0xBB);
-        // The open plate gets the client's own calls.
-        Assert.Equal(Hex("8bcf8b17 ff6220"), PlateBytes[0x7E..0x85]);
-        Assert.Equal(Hex("8bcf8b17 ff6218"), PlateBytes[0x9D..0xA4]);
-        Assert.Equal(Hex("6828a97100"), PlateBytes[0xA4..0xA9]);
-        Assert.Equal(LabelFormat, BinaryPrimitives.ReadUInt32LittleEndian(PlateBytes.AsSpan(0xB2)));
-        Assert.Equal("%c %c\0"u8.ToArray(), PlateBytes[0xBB..]);
+        Assert.Equal(296, PlateBytes.Length);
+        Assert.Equal(56, MenuBytes.Length);
+        Assert.Equal(Convert.ToHexStringLower(PlateBytes), Convert.ToHexStringLower(ClientPatcher.GrayPlateStub));
+        Assert.Equal(Convert.ToHexStringLower(MenuBytes), Convert.ToHexStringLower(ClientPatcher.MenuOrderStub));
+        Assert.Equal((Plate, Menu), (ClientPatcher.GrayPlateVa, ClientPatcher.MenuOrderVa));
+        // After the quick effects, inside .chaos.
+        Assert.True(ClientPatcher.QuickVa + (uint)ClientPatcher.QuickStub.Length <= Plate);
+        Assert.True(Plate + PlateBytes.Length <= Menu);
+        Assert.True(Menu + MenuBytes.Length <= ClientPatcher.SlotsVa);
+        // How far in each row of the plate begins, 46 rows from the sixth on.
+        Assert.Equal(Insets, BinaryPrimitives.ReadUInt32LittleEndian(PlateBytes.AsSpan(0x30)));
+        Assert.Equal(Insets, Plate + 0xFA);
+        var insets = PlateBytes[0xFA..];
+        Assert.Equal(46, insets.Length);
+        Assert.Equal(insets.Length - 1, PlateBytes[0x29]);
+        Assert.Equal((20, 9, 22), (insets[0], insets.Min(), insets[^1]));
+        Assert.Equal(664, BinaryPrimitives.ReadInt32LittleEndian(PlateBytes.AsSpan(0x42)));
+        // Blue, red and green add up to three quarters of the light, in both loops.
+        Assert.Equal((22, 58, 112), (PlateBytes[0x70], PlateBytes[0x73], PlateBytes[0x7C]));
+        Assert.Equal((22, 112, 58), (PlateBytes[0x9B], PlateBytes[0xAE], PlateBytes[0xB9]));
+        Assert.Equal(192, 22 + 58 + 112);
+        Assert.Equal(Entry, Menu + 0x20);
     }
 
     [Fact]
@@ -196,9 +214,14 @@ public class LobbyPatchTests
         Assert.Equal(Fill, Relative(Site(0x662D7F)));
         Assert.Equal([0x90, 0x90], Site(0x662D7F).Patched[5..]);
         // The rest are jumps.
-        Assert.Equal(0xE9, Site(0x66252B).Patched[0]);
-        Assert.Equal(Draw, Relative(Site(0x66252B)));
-        Assert.Equal([0x90, 0x90, 0x90], Site(0x66252B).Patched[5..]);
+        Assert.Equal(0xE9, Site(0x66286C).Patched[0]);
+        Assert.Equal(Plate, Relative(Site(0x66286C)));
+        Assert.Equal([0x90, 0x90, 0x90, 0x90], Site(0x66286C).Patched[5..]);
+        Assert.Equal(0xE9, Site(0x662FAF).Patched[0]);
+        Assert.Equal(Entry, Relative(Site(0x662FAF)));
+        // The menu's call goes to the routine that calls it twice.
+        Assert.Equal(0xE8, Site(0x664528).Patched[0]);
+        Assert.Equal(Menu, Relative(Site(0x664528)));
         Assert.Equal(0xE9, Site(0x662D09).Patched[0]);
         Assert.Equal(Number, Relative(Site(0x662D09)));
         Assert.Equal(0xE9, Site(0x69F8B2).Patched[0]);
@@ -211,30 +234,18 @@ public class LobbyPatchTests
         Assert.Equal(Championship, Relative(Site(0x69F98F)));
         Assert.Equal(0x90, Site(0x69F98F).Patched[5]);
         Assert.Equal([0xC7, 0x40, 0x30, 0xFF, 0x00, 0x00, 0x00], Site(0x67AE15).Patched);
-        // Fill and draw rerun the code they replace.
+        // The routines rerun the code they replace.
         Assert.Equal(Site(0x662D7F).Original[..4], RoutineBytes[0x53..0x57]);
         Assert.Equal(Site(0x662D7F).Original[4..], RoutineBytes[0x6B..0x6E]);
-        Assert.Equal(Site(0x66252B).Original, RoutineBytes[0x6F..0x77]);
+        Assert.Equal(Site(0x66286C).Original, PlateBytes[0xF1..0xFA]);
+        Assert.Equal(Site(0x662FAF).Original, MenuBytes[0x29..0x2E]);
         Assert.Equal(Site(0x662D09).Original, NumberBytes[8..13]);
         Assert.Equal(Site(0x69F8B2).Original[..4], RegionBytes[..4]);
         Assert.Equal(Site(0x69F8F7).Original[..4], EventBytes[0x2F..0x33]);
         Assert.Equal(Site(0x69F98F).Original[..4], EventBytes[0x4A..0x4E]);
-        // Closed plate draw.
-        Assert.Equal([0x50, 0xE8], Site(0x662558).Patched[..2]);
-        Assert.Equal(Body, 0x66255E + (uint)BinaryPrimitives.ReadInt32LittleEndian(Site(0x662558).Patched.AsSpan(2)));
-        Assert.Equal(0xE8, Site(0x6625F6).Patched[0]);
-        Assert.Equal(Caption, Relative(Site(0x6625F6)));
-        Assert.Equal(0xE9, Site(0x662C85).Patched[0]);
-        Assert.Equal(Label, Relative(Site(0x662C85)));
-        // Open plates rerun the calls they replace.
-        Assert.Equal(Site(0x662558).Original[..2], PlateBytes[0x7E..0x80]);
-        Assert.Equal(Site(0x662558).Original[^1], PlateBytes[0x84]);
-        Assert.Equal(Site(0x6625F6).Original[..2], PlateBytes[0x9D..0x9F]);
-        Assert.Equal(Site(0x6625F6).Original[^1], PlateBytes[0xA3]);
-        Assert.Equal(Site(0x662C85).Original, PlateBytes[0xA4..0xA9]);
         foreach (var site in ClientPatcher.LobbySites)
             Assert.Equal(site.Original.Length, site.Patched.Length);
-        Assert.Equal(15, ClientPatcher.LobbySites.Length);
+        Assert.Equal(14, ClientPatcher.LobbySites.Length);
     }
 
     [Fact]
@@ -248,6 +259,7 @@ public class LobbyPatchTests
         Assert.Equal(RegionBytes, patched.AsSpan(TestImage.ChaosOffset(Region), RegionBytes.Length).ToArray());
         Assert.Equal(EventBytes, patched.AsSpan(TestImage.ChaosOffset(Rank8), EventBytes.Length).ToArray());
         Assert.Equal(PlateBytes, patched.AsSpan(TestImage.ChaosOffset(Plate), PlateBytes.Length).ToArray());
+        Assert.Equal(MenuBytes, patched.AsSpan(TestImage.ChaosOffset(Menu), MenuBytes.Length).ToArray());
         Assert.Equal(0, patched[TestImage.ChaosOffset(ClientPatcher.EmptyStringVa)]);
         Assert.Equal(Rank8, BinaryPrimitives.ReadUInt32LittleEndian(patched.AsSpan(TestImage.SiteOffset(0x663004))));
         Assert.Equal(Rank7, BinaryPrimitives.ReadUInt32LittleEndian(patched.AsSpan(TestImage.SiteOffset(0x663008))));
@@ -266,15 +278,14 @@ public class LobbyPatchTests
         { 0x663004, 0 },
         { 0x663008, 2 },
         { 0x662D7F, 6 },
-        { 0x66252B, 4 },
         { 0x67AE15, 2 },
         { 0x662D09, 0 },
         { 0x69F8B2, 5 },
         { 0x69F8F7, 3 },
         { 0x69F98F, 4 },
-        { 0x662558, 2 },
-        { 0x6625F6, 4 },
-        { 0x662C85, 1 },
+        { 0x66286C, 3 },
+        { 0x664528, 2 },
+        { 0x662FAF, 4 },
     };
 
     [Theory]
@@ -294,7 +305,7 @@ public class LobbyPatchTests
     {
         Assert.Throws<PatchException>(() => ClientPatcher.GreyLockedLobbies(new PeImage(TestImage.Build())));
         foreach (uint va in new[] { Rank1 + 0x40, Number + 3, ClientPatcher.EmptyStringVa, Region + 26, Rank8 + 0x23, Trial + 3, Championship + 26,
-                                    Plate + 0x20, Body + 0x2C, Caption + 0x10, LabelFormat + 5 })
+                                    Plate + 0x14, Insets + 45, Menu + 0x15, Entry + 6 })
         {
             var image = new PeImage(TestImage.Build());
             ClientPatcher.BuildChaosSection(image);
@@ -317,14 +328,20 @@ public class LobbyPatchTests
         Assert.Equal(RegionBytes, patched.Read(Region, RegionBytes.Length).ToArray());
         Assert.Equal(EventBytes, patched.Read(Rank8, EventBytes.Length).ToArray());
         Assert.Equal(PlateBytes, patched.Read(Plate, PlateBytes.Length).ToArray());
+        Assert.Equal(MenuBytes, patched.Read(Menu, MenuBytes.Length).ToArray());
         Assert.Equal(0, patched.Read(ClientPatcher.EmptyStringVa, 1)[0]);
-        // Open plates keep the "% 5d" and "%d %c" formats.
+        // Every plate keeps the "% 5d" and "%d %c" formats.
         Assert.Equal("% 5d\0"u8.ToArray(), patched.Read(0x71A920, 5).ToArray());
         Assert.Equal("%d %c\0"u8.ToArray(), patched.Read(0x71A928, 6).ToArray());
-        // The code after the plate sites.
-        Assert.Equal(Hex("8d0c9b"), retail.Read(0x66255E, 3).ToArray());
-        Assert.Equal(Hex("8b563c"), retail.Read(0x6625FB, 3).ToArray());
-        Assert.Equal(Hex("50 e84b0e0600"), retail.Read(0x662C8A, 6).ToArray());
+        // The ways into the end of a plate's draw, and the calls around the menu.
+        Assert.Equal(Hex("0f8499030000"), retail.Read(0x6624CD, 6).ToArray());
+        Assert.Equal(Hex("746b"), retail.Read(0x6627FF, 2).ToArray());
+        Assert.Equal(Hex("518bce"), retail.Read(0x664525, 3).ToArray());
+        Assert.Equal(Hex("8bcee8bce5ffff"), retail.Read(0x66452D, 7).ToArray());
+        Assert.Equal(Hex("e857feffff 8b442418"), retail.Read(0x662FB4, 9).ToArray());
+        // The picture's lock and unlock.
+        Assert.Equal(Hex("83ec6c568bf1"), retail.Read(0x4E1400, 6).ToArray());
+        Assert.Equal(Hex("8a412884c0"), retail.Read(0x4E14B0, 5).ToArray());
         Assert.Equal(Hex("6681bfca00000001f0 740d 83fe02 7c12 8b442410 85c0 7c0a"), retail.Read(0x662F97, 24).ToArray());
         // Return targets.
         Assert.Equal(0x51, retail.Read(0x662FAF, 1)[0]);

@@ -46,7 +46,6 @@ public static partial class ClientPatcher
         EventLobbyStub.CopyTo(contents.AsSpan((int)(EventLobbyVa - ChaosVa)));
         OwnTitlesStub.CopyTo(contents.AsSpan((int)(OwnTitleNameVa - ChaosVa)));
         StarPage.CopyTo(contents.AsSpan((int)(StarPageVa - ChaosVa)));
-        ClosedPlateStub.CopyTo(contents.AsSpan((int)(ClosedPlateVa - ChaosVa)));
         LinkStub.CopyTo(contents.AsSpan((int)(LinkStubVa - ChaosVa)));
         CoverClampStub.CopyTo(contents.AsSpan((int)(CoverClampVa - ChaosVa)));
         PointerGuardStub.CopyTo(contents.AsSpan((int)(PointerGuardVa - ChaosVa)));
@@ -56,6 +55,8 @@ public static partial class ClientPatcher
         JoystickStub.CopyTo(contents.AsSpan((int)(JoystickVa - ChaosVa)));
         SubstitutesStub.CopyTo(contents.AsSpan((int)(SubstitutesVa - ChaosVa)));
         QuickStub.CopyTo(contents.AsSpan((int)(QuickVa - ChaosVa)));
+        GrayPlateStub.CopyTo(contents.AsSpan((int)(GrayPlateVa - ChaosVa)));
+        MenuOrderStub.CopyTo(contents.AsSpan((int)(MenuOrderVa - ChaosVa)));
         SlotsStub.CopyTo(contents.AsSpan((int)(SlotsVa - ChaosVa)));
         return contents;
     }

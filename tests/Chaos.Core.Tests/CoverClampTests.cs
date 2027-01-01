@@ -33,8 +33,8 @@ public class CoverClampTests
         Assert.Equal(Convert.ToHexStringLower(StubBytes), Convert.ToHexStringLower(ClientPatcher.CoverClampStub));
         Assert.Equal(Stub, ClientPatcher.CoverClampVa);
         Assert.Equal(0xD10u, Stub - ClientPatcher.ChaosVa);
-        // Inside .chaos, after the closed plate.
-        Assert.True(ClientPatcher.ClosedPlateVa + (uint)ClientPatcher.ClosedPlateStub.Length <= Stub);
+        // Inside .chaos, after the star page.
+        Assert.True(ClientPatcher.StarPageVa + (uint)ClientPatcher.StarPage.Length <= Stub);
         Assert.True(Stub + StubBytes.Length <= ClientPatcher.ChaosEnd);
     }
 
