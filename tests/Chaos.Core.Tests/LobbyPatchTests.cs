@@ -28,7 +28,7 @@ public class LobbyPatchTests
 
     static readonly byte[] PlateBytes = Hex("""
         807e10000f84e7000000807e2c000f85dd000000
-        538b5c242889d9e8c08094ff85c00f85c80000006a2d
+        5389fb909089d9e8c08094ff85c00f85c80000006a2d
         8b04240fb6a81a94b90003461883c0050faf4314034310b99802000029e929e9036e148b537483fa05723942d1ea0faf
         ea8d3c2889d5
         0fb6070fb65702f64374017501926bc0166bd23a01d00fb657016bd27001d0882788670188670201ef4975d4eb51
@@ -177,6 +177,8 @@ public class LobbyPatchTests
         Assert.Equal((22, 58, 112), (PlateBytes[0x70], PlateBytes[0x73], PlateBytes[0x7C]));
         Assert.Equal((22, 112, 58), (PlateBytes[0x9B], PlateBytes[0xAE], PlateBytes[0xB9]));
         Assert.Equal(192, 22 + 58 + 112);
+        // The picture comes from edi: by the plate's end the client has written over its argument.
+        Assert.Equal([0x53, 0x89, 0xFB], PlateBytes[0x14..0x17]);
         Assert.Equal(Entry, Menu + 0x20);
     }
 
@@ -336,6 +338,9 @@ public class LobbyPatchTests
         // The ways into the end of a plate's draw, and the calls around the menu.
         Assert.Equal(Hex("0f8499030000"), retail.Read(0x6624CD, 6).ToArray());
         Assert.Equal(Hex("746b"), retail.Read(0x6627FF, 2).ToArray());
+        // The draw keeps the picture in edi and writes over the argument it came in.
+        Assert.Equal(Hex("8b7c2428"), retail.Read(0x66252F, 4).ToArray());
+        Assert.Equal(Hex("c744242807000000"), retail.Read(0x662571, 8).ToArray());
         Assert.Equal(Hex("518bce"), retail.Read(0x664525, 3).ToArray());
         Assert.Equal(Hex("8bcee8bce5ffff"), retail.Read(0x66452D, 7).ToArray());
         Assert.Equal(Hex("e857feffff 8b442418"), retail.Read(0x662FB4, 9).ToArray());
